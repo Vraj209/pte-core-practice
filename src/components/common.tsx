@@ -20,6 +20,13 @@ export const icons = {
   mixed: Shuffle,
 };
 
+export const speakingStart = {
+  aloud: "starts prep",
+  repeat: "plays the sentence",
+  short: "plays the question",
+  situation: "plays the scenario before prep",
+};
+
 export type Start = (questions: Question[], title: string, mode?: "practice" | "retry") => void;
 export type BookmarkProps = { bookmarks: string[]; toggleBookmark: (q: Question) => void };
 

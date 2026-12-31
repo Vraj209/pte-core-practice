@@ -1,6 +1,7 @@
 .timing {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   border: 1px solid var(--line);
   border-radius: 12px;
   overflow: hidden;
@@ -10,14 +11,14 @@
   background: white;
 }
 
-.timing[data-reading="true"] {
+.timing[data-sticky="true"] {
   position: sticky;
   top: 12px;
   z-index: 1;
 }
 
 @media (max-width: 860px) {
-  .timing[data-reading="true"] {
+  .timing[data-sticky="true"] {
     top: 134px;
   }
 }
@@ -25,6 +26,7 @@
 .timing > div {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   padding: 12px 16px;
 }
@@ -48,34 +50,47 @@
   box-shadow: inset 0 -3px var(--green);
 }
 
+.preparation[data-active="true"] {
+  --pulse-color: #e5ac00;
+  background: #fff5c7;
+  color: #704e00;
+  box-shadow: inset 0 -3px var(--pulse-color);
+}
+
 .timing [data-recording="true"],
 .timing [data-urgent="true"] {
+  --pulse-color: #ce252e;
   background: #fceae8;
   color: #973333;
   box-shadow: inset 0 -3px currentColor;
 }
 
-.recordingLabel {
+.phaseLabel {
   display: inline-flex;
   align-items: center;
   gap: 9px;
+  white-space: nowrap;
+}
+
+.timing [data-active="true"] .phaseLabel {
   font-weight: 700;
 }
 
-.recordingLabel [data-recording-dot] {
+.dot {
+  flex-shrink: 0;
   width: 10px;
   height: 10px;
-  background: #ce252e;
+  background: var(--pulse-color);
   border-radius: 50%;
-  animation: recordingPulse 1.4s ease-out infinite;
+  animation: phasePulse 1.4s ease-out infinite;
 }
 
-@keyframes recordingPulse {
+@keyframes phasePulse {
   from {
-    box-shadow: 0 0 0 0 #ce252e66;
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--pulse-color) 40%, transparent);
   }
   to {
-    box-shadow: 0 0 0 7px #ce252e00;
+    box-shadow: 0 0 0 7px transparent;
   }
 }
 
@@ -102,6 +117,10 @@
 }
 
 @media (max-width: 560px) {
+  .phaseLabel {
+    gap: 6px;
+  }
+
   .timing > div {
     padding: 8px;
     flex-direction: column;

@@ -1,8 +1,17 @@
-import { wordCount, type Question } from "./practice";
+import { wordCount, type Kind, type Question } from "./practice";
 
 export const MAX_SPEAKING_BYTES = 4_000_000;
 
 export type SpeakingTiming = { prep: number; answer: number };
+
+export function hasSpeakingPrompt(kind: Kind | undefined) {
+  return kind === "repeat" || kind === "short" || kind === "situation";
+}
+
+// These tasks own prompt playback, recording and the AI check as one attempt.
+export function isAutomaticSpeaking(kind: Kind | undefined) {
+  return kind === "aloud" || hasSpeakingPrompt(kind);
+}
 
 // https://www.pearsonpte.com/pte-core/test-format/speaking-writing/
 // Prompt playback is separate from both clocks.

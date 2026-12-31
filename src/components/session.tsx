@@ -15,9 +15,10 @@ import { practiceFetch } from "@/lib/practice-fetch";
 import type { EmailResult } from "@/lib/email-score";
 import { isSummary, summaryResultSchema, type SummaryResult } from "@/lib/summary-score";
 import type { SpeakingResult } from "@/lib/speaking-report";
+import { isAutomaticSpeaking } from "@/lib/speaking-limits";
 import { writingSecondsLeft, startWritingTimer, writingDeadline, writingLimit } from "@/lib/writing-timer";
 import type { Attempt } from "@/lib/storage";
-import { Brand, Modal, Save, type BookmarkProps } from "./common";
+import { Brand, Modal, Save, speakingStart, type BookmarkProps } from "./common";
 import { Exercise, Feedback } from "./exercise";
 import { EmailReport, SummaryReport } from "./email-report";
 import { SpeakingRecorder, SpeakingReport } from "./speaking";
@@ -27,6 +28,7 @@ import { TestProgress } from "./test-progress";
 type TestProps = BookmarkProps & {
   accountId: string;
   draft: Session;
+  startSpeaking: boolean;
   update: (s: Session) => void;
   finish: (a: Attempt) => void;
 };
@@ -54,14 +56,17 @@ function useWritingCountdown(limit: number, deadline?: number) {
   return deadline === undefined ? undefined : writingSecondsLeft(deadline, now, limit);
 }
 
-export function Test({ draft, update, finish, accountId, ...save }: TestProps) {
+export function Test({ draft, startSpeaking, update, finish, accountId, ...save }: TestProps) {
   const { position, ids, responses, checked, editing } = draft;
   const q = index.get(ids[position])!;
   const [seconds, setSeconds] = useState(draft.seconds);
-  // Only Next can start audio or prep, and only for the question it navigated to.
-  const [advance, setAdvance] = useState<{ id: string; playAt: number }>();
-  const fromNext = advance?.id === q.id;
-  const [readingMode, setReadingMode] = useState<RecordingMode>("record");
+  // Practice and Next start an attempt once. Back, jumps and restored drafts stay idle.
+  const [autoStart, setAutoStart] = useState<{ id: string; playAt?: number } | undefined>(
+    startSpeaking ? { id: q.id } : undefined,
+  );
+  const shouldStart = autoStart?.id === q.id;
+  const automatic = isAutomaticSpeaking(q.kind);
+  const [recordingMode, setRecordingMode] = useState<RecordingMode>("record");
   const [confirmFinish, setConfirmFinish] = useState(false);
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState("");
@@ -79,8 +84,8 @@ export function Test({ draft, update, finish, accountId, ...save }: TestProps) {
   const timeLeft = useWritingCountdown(writingLimit(q), deadline);
   const expired = timeLeft === 0;
   const last = position === total - 1;
-  const nextReading =
-    !last && index.get(ids[position + 1])?.kind === "aloud" && !checked.includes(ids[position + 1]);
+  const nextKind = last ? undefined : index.get(ids[position + 1])?.kind;
+  const showStartHint = isAutomaticSpeaking(nextKind) && !checked.includes(ids[position + 1]) && !checking;
   const progress = useMemo(
     () => sessionProgress({ ids, responses, checked, editing }),
     [ids, responses, checked, editing],
@@ -89,8 +94,8 @@ export function Test({ draft, update, finish, accountId, ...save }: TestProps) {
   const question = useRef<HTMLElement>(null);
   const speakingPrompt = useRef<HTMLAudioElement>(null);
   const handleSpeakingBusy = useCallback((busy: boolean) => {
-    // Timed practice and recording play the prompt themselves.
-    if (busy) setAdvance(undefined);
+    // Consume the start signal when the attempt begins, even if the student cancels.
+    if (busy) setAutoStart(undefined);
     setChecking(busy);
   }, []);
   useEffect(() => {
@@ -106,14 +111,14 @@ export function Test({ draft, update, finish, accountId, ...save }: TestProps) {
 
   function move(position: number, viaNext = false) {
     if (checking) return;
-    setAdvance(viaNext ? { id: ids[position], playAt: Date.now() + 2000 } : undefined);
+    setAutoStart(viaNext ? { id: ids[position], playAt: Date.now() + 2000 } : undefined);
     setCheckError("");
     update({ ...draft, position, seconds, editing: undefined });
     setConfirmFinish(false);
     window.scrollTo(0, 0);
   }
   function askToFinish() {
-    setAdvance(undefined);
+    setAutoStart(undefined);
     setConfirmFinish(true);
   }
   function next() {
@@ -224,9 +229,7 @@ export function Test({ draft, update, finish, accountId, ...save }: TestProps) {
     <Exercise
       q={q}
       audioRef={q.skill === "speaking" ? speakingPrompt : undefined}
-      autoPlayAt={
-        fromNext && (q.skill === "listening" || q.skill === "speaking") ? advance.playAt : undefined
-      }
+      autoPlayAt={shouldStart && q.skill === "listening" ? autoStart.playAt : undefined}
       disablePlayback={checking && q.skill === "speaking"}
       locked={locked || expired || checking}
       value={answers}
@@ -296,8 +299,8 @@ export function Test({ draft, update, finish, accountId, ...save }: TestProps) {
                 prompt={speakingPrompt}
                 accountId={accountId}
                 locked={locked}
-                autoStart={q.kind === "aloud" && !locked && fromNext ? readingMode : undefined}
-                onReadingMode={setReadingMode}
+                autoStart={automatic && !locked && shouldStart ? recordingMode : undefined}
+                onModeChange={setRecordingMode}
                 practised={!!answers[0]}
                 onPractise={(done) => change(done ? ["Practised aloud"] : [])}
                 onBusy={handleSpeakingBusy}
@@ -374,11 +377,12 @@ export function Test({ draft, update, finish, accountId, ...save }: TestProps) {
               ) : (
                 <Feedback q={q} value={answers} />
               ))}
-            {nextReading && !checking && (
-              <p id="next-reading" className="score-hint">
-                {readingMode === "timer"
-                  ? "Next starts prep in timer-only mode. Your microphone stays off."
-                  : "Next starts prep. Recording and the AI check follow automatically."}
+            {showStartHint && (
+              <p id="next-speaking" className="score-hint">
+                Next {speakingStart[nextKind]}.{" "}
+                {recordingMode === "timer"
+                  ? "Timer only keeps your microphone off."
+                  : "Recording and the AI check follow automatically."}
               </p>
             )}
             <div className="test-actions">
@@ -411,7 +415,7 @@ export function Test({ draft, update, finish, accountId, ...save }: TestProps) {
                 className="primary"
                 disabled={checking}
                 onClick={next}
-                aria-describedby={nextReading && !checking ? "next-reading" : undefined}
+                aria-describedby={showStartHint ? "next-speaking" : undefined}
               >
                 {last ? "Finish test" : "Next"}
                 {last ? <Check /> : <ArrowRight />}

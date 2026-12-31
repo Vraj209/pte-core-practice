@@ -10,9 +10,14 @@ To use the same address as the local preview, run `npm run build` followed by `n
 
 ## Speaking practice
 
-Open **Speaking** and choose a question type. In **Read aloud**, start the first passage with **Record response**. **Next** starts prep for each unchecked passage automatically once the browser grants microphone access. **Timer only** keeps the microphone off for subsequent passages in that session until you choose **Record response**. Returning with **Back**, the question list or a reload leaves the microphone off.
+In **Speaking**, choose **Practice** for any of the four tasks below. Once the browser grants microphone access, the first question starts automatically. **Next** does the same for each unchecked question. Microphone access requires localhost or HTTPS.
 
-Microphone access requires localhost or HTTPS. In tasks with an audio prompt, **Next** plays a preview after two seconds with the microphone and timers off. **Record response** and **Timer only** cancel any pending preview and play the prompt from the beginning. The prep clock starts after playback. When prep ends, a short tone signals the start of your answer. Tasks without prep start the answer clock immediately after playback, with no tone.
+- **Read aloud** starts the prep countdown. A short tone signals when to speak.
+- **Repeat sentence** plays the sentence once with the microphone muted. Recording and the 40-second answer clock start as soon as playback ends.
+- **Answer a short question** plays the question once with the microphone muted. When it ends, recording starts and you have 10 seconds to answer with a word or short phrase.
+- **Respond to a situation** plays the scenario once, then gives you 20 seconds to prepare. The microphone stays muted until prep ends or you select **Skip prep**. You have 40 seconds to respond.
+
+To practise without recording, select **Cancel** during prep or playback, then **Timer only**. This keeps the microphone off for subsequent questions until you choose **Record response**. Returning with **Resume test**, **Back**, the question list or a reload leaves the microphone off.
 
 | Speaking task | Prep | Answer |
 | --- | --- | --- |
@@ -24,7 +29,9 @@ Microphone access requires localhost or HTTPS. In tasks with an audio prompt, **
 
 These timings follow [Pearson’s PTE Core speaking format](https://www.pearsonpte.com/pte-core/test-format/speaking-writing/). Pearson varies Read Aloud by passage length. For practice, passages up to 50 words use 30 seconds for each phase and longer passages use 40 seconds. This cutoff is an estimate based on the [sample tasks on pages 4–5](https://englisheducators.ca/wp-content/uploads/2025/08/PTE-Core-Offline-Practice-Test-Speaking-Writing.pdf#page=4).
 
-Only the answer is recorded. A pulsing red dot shows when recording is active. In Read Aloud, **Stop recording** and the answer time limit both start the AI check automatically. Use **Cancel** during prep or **Discard recording** while speaking to stop without uploading. If the check fails, retry the same recording or record again. For other speaking tasks, listen back and choose **Check with AI** when ready. An unchecked recording disappears when you leave the question. **Show sample** works without an upload. The server accepts up to 4 MB per recording.
+Only the answer is recorded. A yellow dot pulses during **Listen** in Repeat Sentence and during **Prep time** in tasks with preparation. Answer a Short Question goes straight from playback to recording. A red dot pulses while recording. Both dots stay still if your device uses reduced motion.
+
+In the four automatic tasks, **Stop recording** and the answer time limit both start the AI check. A successful check saves the score in **History → Speaking scores**. Use **Cancel** during prep or playback, or **Discard recording** while speaking, to stop without uploading. If the check fails, retry the same recording or record again. For **Describe image**, choose **Record response** to start and **Check with AI** when ready. An unchecked recording disappears when you leave the question. **Show sample** works without an upload. The server accepts up to 4 MB per recording.
 
 The transcript shows correct words in green and underlines mistakes in red. Read Aloud and Repeat Sentence also list missing words. For new checks, the browser measures quiet gaps between spoken phrases and the AI places them in the transcript. **Extra pause** starts at 0.8 seconds and **Long pause** at 2 seconds. These are practice reminders. Silence before and after the answer is ignored. Background noise or unsupported audio formats can prevent a pause from appearing.
 

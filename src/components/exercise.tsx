@@ -121,7 +121,9 @@ export function Player({ q, disablePlayback, autoPlayAt, audioRef }: PlaybackPro
       </div>
       {error && (
         <p role="alert" className="bad-text">
-          Audio couldn’t play. Check your connection and press play to retry.
+          {audioRef
+            ? "The prompt couldn’t play. Check your connection and try again."
+            : "Audio couldn’t play. Check your connection and press play to retry."}
         </p>
       )}
     </>

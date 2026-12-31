@@ -20,6 +20,7 @@ async function openFirstSavedQuestion(page: Page, skill: string, kind: string) {
   await practiceType(page, kind);
 
   // Start the full set, then practise its first question individually through Saved.
+  if (kind === "Read aloud") await page.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "Bookmark question" }).click();
   await page.getByRole("link", { name: "Save and exit" }).click();
   await page.locator("nav").getByText("Saved").click();
@@ -669,6 +670,7 @@ test("a phone shows the full spoken summary and keeps it editable after an AI er
 });
 
 test("writing and speaking keep open-ended answers out of graded accuracy", async ({ page }) => {
+  await useTestMicrophone(page);
   await openFirstSavedQuestion(page, "writing", "Write an email");
   await page.getByLabel("Your answer").fill("Dear parents, please join us on Saturday.");
   await page.getByText("Finish test").click();
@@ -688,6 +690,7 @@ test("writing and speaking keep open-ended answers out of graded accuracy", asyn
 });
 
 test("Read aloud plays the passage only in the sample response and answer review", async ({ page }) => {
+  await useTestMicrophone(page);
   await openFirstSavedQuestion(page, "speaking", "Read aloud");
   await expect(page.locator("audio")).toHaveCount(0);
   const passage = await page.locator(".passage").innerText();
@@ -735,6 +738,8 @@ test("Speaking shows prep and answer limits before starting each task", async ({
 declare global {
   interface Window {
     testMic?: MediaStreamTrack;
+    micRequests: number;
+    speakTestAnswer: () => Promise<void>;
     toneEnded?: boolean;
   }
 }
@@ -742,16 +747,23 @@ declare global {
 async function useTestMicrophone(page: Page) {
   // Exercise the browser recorder with an isolated tone, never the machine's microphone.
   await page.addInitScript(() => {
+    window.micRequests = 0;
     navigator.mediaDevices.getUserMedia = async () => {
+      window.micRequests++;
       const audio = new AudioContext();
       const output = audio.createMediaStreamDestination();
-      window.testMic = output.stream.getAudioTracks()[0];
-      window.toneEnded = false;
-      const tone = audio.createOscillator();
-      tone.connect(output);
-      tone.onended = () => (window.toneEnded = true);
-      tone.start();
-      tone.stop(audio.currentTime + 0.5);
+      const track = output.stream.getAudioTracks()[0];
+      window.testMic = track;
+      // Start the synthetic voice only in the answer window, after any playback and prep.
+      window.speakTestAnswer = async () => {
+        if (!track.enabled || !output.stream.active) throw new Error("Microphone is not recording");
+        const tone = audio.createOscillator();
+        tone.connect(output);
+        const ended = new Promise<void>((resolve) => (tone.onended = () => resolve()));
+        tone.start();
+        tone.stop(audio.currentTime + 0.5);
+        await ended;
+      };
       return output.stream;
     };
   });
@@ -765,25 +777,24 @@ const readingReport = {
   nextStep: "Practise saying four times a year as one phrase.",
 };
 
-test("Read aloud checks once at the answer limit and starts prep on Next", async ({ page }) => {
+test("Read aloud can cancel automatic prep and continue in timer-only mode", async ({ page }) => {
   await useTestMicrophone(page);
-  await page.emulateMedia({ reducedMotion: "no-preference" });
   let checks = 0;
   await page.route("**/api/speaking*", (route) => {
-    expect(route.request().method()).toBe("POST");
-    expect(new URL(route.request().url()).searchParams.get("questionId")).toBe("aloud-1");
     checks++;
-    return route.fulfill({ json: { recordingId: crypto.randomUUID(), report: readingReport } });
+    return route.abort();
   });
   await page.clock.install();
   await page.goto("/#speaking");
-  await practiceType(page, "Read aloud");
+  await page.getByRole("button", { name: "Read aloud", exact: true }).click();
   await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 3000)));
   const prep = page.getByRole("timer", { name: "Prep time" });
   const answer = page.getByRole("timer", { name: "Answer time" });
-  const stop = page.getByRole("button", { name: "Stop recording" });
   const next = page.getByRole("button", { name: "Next", exact: true });
 
+  await expect(prep).toHaveAttribute("data-active", "true");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  expect(await page.evaluate(() => window.testMic?.readyState)).toBe("ended");
   await page.getByRole("button", { name: "Timer only" }).click();
   await page.clock.fastForward(5000);
   await expect(prep).toContainText("00:25");
@@ -802,10 +813,37 @@ test("Read aloud checks once at the answer limit and starts prep on Next", async
   await expect(prep).toHaveAttribute("data-active", "true");
   await page.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  expect(await page.evaluate(() => !!window.testMic)).toBe(false);
+  expect(await page.evaluate(() => window.micRequests)).toBe(1);
   expect(checks).toBe(0);
+});
 
-  await page.getByRole("button", { name: "Record response" }).click();
+test("Read aloud auto-starts on Practice and Next and checks once at the answer limit", async ({ page }) => {
+  await useTestMicrophone(page);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  let checks = 0;
+  await page.route("**/api/speaking*", (route) => {
+    expect(route.request().method()).toBe("POST");
+    expect(new URL(route.request().url()).searchParams.get("questionId")).toBe("aloud-1");
+    checks++;
+    return route.fulfill({ json: { recordingId: crypto.randomUUID(), report: readingReport } });
+  });
+  await page.clock.install();
+  await page.goto("/#speaking");
+  await expect(page.getByRole("button", { name: "Read aloud", exact: true })).toBeVisible();
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 3000)));
+  expect(await page.evaluate(() => window.micRequests)).toBe(0);
+  await practiceType(page, "Read aloud");
+  const prep = page.getByRole("timer", { name: "Prep time" });
+  const answer = page.getByRole("timer", { name: "Answer time" });
+  const stop = page.getByRole("button", { name: "Stop recording" });
+  const next = page.getByRole("button", { name: "Next", exact: true });
+  await expect(prep).toHaveAttribute("data-active", "true");
+  await expect(prep).toContainText("00:30");
+  const prepDot = prep.locator("[data-ready-dot]");
+  await expect(prepDot).toBeVisible();
+  await expect(prepDot).toHaveCSS("background-color", "rgb(229, 172, 0)");
+  await expect(prepDot).not.toHaveCSS("animation-name", "none");
+  expect(await page.evaluate(() => window.micRequests)).toBe(1);
   await expect(page.getByRole("button", { name: "Skip prep" })).toBeVisible();
   await page.clock.fastForward(29_000);
   await expect(prep).toContainText("00:01");
@@ -814,8 +852,10 @@ test("Read aloud checks once at the answer limit and starts prep on Next", async
   await page.clock.fastForward(1000);
   await expect(stop).toBeEnabled();
   await expect(answer).toHaveAttribute("data-recording", "true");
+  await expect(prepDot).toHaveCount(0);
   const dot = answer.locator("[data-recording-dot]");
   await expect(dot).toBeVisible();
+  await expect(dot).toHaveCSS("background-color", "rgb(206, 37, 46)");
   await expect(dot).not.toHaveCSS("animation-name", "none");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(dot).toHaveCSS("animation-name", "none");
@@ -825,7 +865,7 @@ test("Read aloud checks once at the answer limit and starts prep on Next", async
   await page.clock.fastForward(29_000);
   await expect(answer).toContainText("00:01");
   // The synthetic audio runs in real time, independently of the browser clock.
-  await expect.poll(() => page.evaluate(() => window.toneEnded)).toBe(true);
+  await page.evaluate(() => window.speakTestAnswer());
   await page.clock.fastForward(1000);
   await expect(page.locator("[data-speaking-report]")).toContainText(readingReport.transcript);
   await expect(page.locator("[data-speaking-report]")).toContainText("Average 3.7/5");
@@ -834,6 +874,8 @@ test("Read aloud checks once at the answer limit and starts prep on Next", async
   await expect(next).toBeEnabled();
   await next.click();
   await expect(prep).toHaveAttribute("data-active", "true");
+  await expect(prepDot).toBeVisible();
+  await expect(prepDot).toHaveCSS("animation-name", "none");
   await expect(prep).toContainText("00:40");
   await expect(answer).toContainText("00:40");
   expect(await page.evaluate(() => window.testMic?.enabled)).toBe(false);
@@ -868,13 +910,12 @@ test("Read aloud scores start a new practice set with the lowest average first",
   });
   await page.goto("/#speaking");
   await practiceType(page, "Read aloud");
-  await page.getByRole("button", { name: "Record response" }).click();
   const passages = [];
   for (const score of contentScores) {
     if (passages.length) await page.getByRole("button", { name: "Next", exact: true }).click();
     await page.getByRole("button", { name: "Skip prep" }).click();
     passages.push(await page.locator(".passage").innerText());
-    await page.waitForFunction(() => window.toneEnded);
+    await page.evaluate(() => window.speakTestAnswer());
     await page.getByRole("button", { name: "Stop recording" }).click();
     await expect(page.locator("[data-speaking-report]")).toContainText("Content " + score + "/5");
   }
@@ -903,11 +944,16 @@ test("Read aloud discard, Back, question jumps and reload never submit an answer
   const next = page.getByRole("button", { name: "Next", exact: true });
   const back = page.getByRole("button", { name: "Back", exact: true });
   const record = page.getByRole("button", { name: "Record response" });
+  await expect(page.getByRole("timer", { name: "Prep time" })).toHaveAttribute("data-active", "true");
+  await page.reload();
   await expect(record).toBeEnabled();
-  expect(await page.evaluate(() => !!window.testMic)).toBe(false);
+  await page.getByRole("link", { name: "Save and exit" }).click();
+  await page.getByRole("link", { name: "Resume test" }).click();
+  await expect(record).toBeEnabled();
+  expect(await page.evaluate(() => window.micRequests)).toBe(0);
   await next.click();
   await page.getByRole("button", { name: "Skip prep" }).click();
-  await page.waitForFunction(() => window.toneEnded);
+  await page.evaluate(() => window.speakTestAnswer());
   await page.getByRole("button", { name: "Discard recording" }).click();
   await expect(record).toBeEnabled();
   expect(await page.evaluate(() => window.testMic?.readyState)).toBe("ended");
@@ -926,77 +972,284 @@ test("Read aloud discard, Back, question jumps and reload never submit an answer
   expect(uploads).toBe(0);
 });
 
-for (const { task, prep, answer } of [
-  { task: "Repeat sentence", prep: 0, answer: 40 },
-  { task: "Answer a short question", prep: 0, answer: 10 },
-  { task: "Respond to a situation", prep: 20, answer: 40 },
-]) {
-  test("Speaking plays the prompt two seconds after Next in " + task, async ({ page }) => {
-    await useTestMicrophone(page);
-    await page.clock.install();
-    await page.goto("/#speaking");
-    await practiceType(page, task);
-    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 3000)));
-    const audio = page.locator(".player audio");
-    const next = page.getByRole("button", { name: "Next", exact: true });
-    await expect(audio).toHaveJSProperty("paused", true);
-    await next.click();
-    await page.clock.fastForward(1999);
-    await expect(audio).toHaveJSProperty("paused", true);
-    await page.clock.fastForward(1);
-    await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0);
-    await expect(next).toBeEnabled();
-    await expect(page.getByRole("timer", { name: "Answer time" })).toHaveAttribute("data-active", "false");
-    expect(await page.evaluate(() => !!window.testMic)).toBe(false);
-  });
-
-  test("speaking timers wait for the audio in " + task, async ({ page }) => {
-    await useTestMicrophone(page);
-    await page.clock.install();
-    await page.goto("/#speaking");
-    await practiceType(page, task);
-    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 3000)));
-    const audio = page.locator(".player audio");
-    const answerTime = page.getByRole("timer", { name: "Answer time" });
-    await page.getByRole("button", { name: "Timer only" }).click();
-    await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0);
-    await page.clock.fastForward(5000);
-    await expect(answerTime).toContainText("00:" + answer);
-    if (prep) await expect(page.getByRole("timer", { name: "Prep time" })).toContainText("00:20");
-
-    await audio.evaluate(async (a: HTMLAudioElement) => {
-      if (a.ended) return;
-      const ended = new Promise<Event>((resolve) => a.addEventListener("ended", resolve, { once: true }));
-      a.currentTime = a.duration;
-      await ended;
-    });
-    if (prep) {
-      await expect(page.getByRole("button", { name: "Skip prep" })).toBeVisible();
-      await page.clock.fastForward(prep * 1000);
-    }
-    await page.clock.fastForward((answer - 1) * 1000);
-    await expect(answerTime).toContainText("00:01");
-    await page.clock.fastForward(1000);
-    await expect(page.getByRole("button", { name: "Show sample" })).toBeEnabled();
-    expect(await page.evaluate(() => !!window.testMic)).toBe(false);
+async function finishSpeakingPrompt(page: Page) {
+  const audio = page.locator(".player audio");
+  await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0);
+  await audio.evaluate(async (a: HTMLAudioElement) => {
+    if (a.ended) return;
+    const ended = new Promise<Event>((resolve) => a.addEventListener("ended", resolve, { once: true }));
+    a.currentTime = a.duration;
+    await ended;
   });
 }
 
-test("starting a Speaking attempt cancels pending autoplay even after Cancel", async ({ page }) => {
-  await useTestMicrophone(page);
-  await page.clock.install();
-  await page.goto("/#speaking");
-  await practiceType(page, "Repeat sentence");
-  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 3000)));
-  const audio = page.locator(".player audio");
-  for (const action of ["Timer only", "Record response"]) {
-    await page.getByRole("button", { name: "Next", exact: true }).click();
-    await page.getByRole("button", { name: action }).click();
+for (const { kind, task, titles, seconds, transcripts, averages } of [
+  {
+    kind: "repeat",
+    task: "Repeat sentence",
+    titles: ["Repeat sentence 1", "Repeat sentence 2"],
+    seconds: 40,
+    transcripts: ["We will change the classroom.", "The professor will talk."],
+    averages: ["3.7/5", "2.7/5"],
+  },
+  {
+    kind: "short",
+    task: "Answer a short question",
+    titles: ["Short question 1", "Short question 2"],
+    seconds: 10,
+    transcripts: ["Export", "Football"],
+    averages: ["4.0/5", "2.5/5"],
+  },
+  {
+    kind: "situation",
+    task: "Respond to a situation",
+    titles: ["Feeding the cat", "Coffee that never arrived"],
+    seconds: 40,
+    transcripts: ["Monica, could you feed my cat?", "My coffee never arrived."],
+    averages: ["3.7/5", "2.7/5"],
+  },
+]) {
+  const hasPrep = kind === "situation";
+  test(task + " plays on Practice and Next and saves stopped and timed-out answers", async ({ page }) => {
+    await useTestMicrophone(page);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const checks: string[] = [];
+    await page.route("**/api/speaking*", (route) => {
+      const request = route.request();
+      expect(request.method()).toBe("POST");
+      expect(request.postDataBuffer()?.length).toBeGreaterThan(0);
+      const id = new URL(request.url()).searchParams.get("questionId")!;
+      const first = id === kind + "-1";
+      checks.push(id);
+      const report = {
+        transcript: transcripts[first ? 0 : 1],
+        content: { score: first ? 4 : 1, feedback: "Check the reference answer." },
+        pronunciation: { score: 4, feedback: "Keep the last sound clear." },
+        fluency: { score: 3, feedback: "Start promptly." },
+        nextStep: "Practise the last word.",
+      };
+      return route.fulfill({ json: { recordingId: crypto.randomUUID(), report } });
+    });
+    await page.clock.install();
+    await page.goto("/#speaking");
+    await expect(page.getByRole("button", { name: task, exact: true })).toBeVisible();
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 3000)));
+    const audio = page.locator(".player audio");
+    const next = page.getByRole("button", { name: "Next", exact: true });
+    const stop = page.getByRole("button", { name: "Stop recording" });
+    const prep = page.getByRole("timer", { name: "Prep time" });
+    const answer = page.getByRole("timer", { name: "Answer time" });
+    const listen = page.locator("[data-active]").filter({ hasText: "Listen" });
+    const listenDot = listen.locator("[data-ready-dot]");
+    for (const number of [1, 2]) {
+      if (number === 1) await practiceType(page, task);
+      else await next.click();
+      await expect(audio).toHaveAttribute("src", `/audio/${kind}-${number}.mp3`);
+      await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0);
+      await expect(next).toBeDisabled();
+      await expect(stop).toHaveCount(0);
+      await expect(answer).toHaveAttribute("data-active", "false");
+      if (kind === "repeat") {
+        await expect(listenDot).toBeVisible();
+        await expect(listenDot).toHaveCSS("background-color", "rgb(229, 172, 0)");
+        await expect(listenDot).not.toHaveCSS("animation-name", "none");
+      } else {
+        await expect(listen).toHaveCount(0);
+        await expect(page.locator("[data-ready-dot]")).toHaveCount(0);
+      }
+      if (!hasPrep) await expect(prep).toHaveCount(0);
+      expect(await page.evaluate(() => window.testMic?.enabled)).toBe(false);
+      expect(await page.evaluate(() => window.micRequests)).toBe(number);
+      if (hasPrep) {
+        await page.clock.fastForward(5000);
+        await expect(prep).toHaveAttribute("data-active", "false");
+        await expect(prep).toContainText("00:20");
+      }
+
+      await finishSpeakingPrompt(page);
+      await expect(listenDot).toHaveCount(0);
+      if (hasPrep) {
+        await expect(prep).toHaveAttribute("data-active", "true");
+        const prepDot = prep.locator("[data-ready-dot]");
+        await expect(prepDot).toBeVisible();
+        await expect(prepDot).toHaveCSS("background-color", "rgb(229, 172, 0)");
+        await expect(prepDot).not.toHaveCSS("animation-name", "none");
+        await expect(prep).toContainText("00:20");
+        await page.clock.fastForward(19_000);
+        await expect(prep).toContainText("00:01");
+        await expect(answer).toContainText("00:40");
+        await expect(stop).toHaveCount(0);
+        expect(await page.evaluate(() => window.testMic?.enabled)).toBe(false);
+        await page.clock.fastForward(1000);
+      }
+      await expect(stop).toBeEnabled();
+      await expect(answer).toContainText("00:" + seconds);
+      await expect(page.locator("[data-ready-dot]")).toHaveCount(0);
+      await expect(answer.locator("[data-recording-dot]")).toBeVisible();
+      expect(await page.evaluate(() => window.testMic?.enabled)).toBe(true);
+      await page.evaluate(() => window.speakTestAnswer());
+      await page.clock.fastForward(2000);
+      await expect(audio).toHaveJSProperty("paused", true);
+      expect(checks).toHaveLength(number - 1);
+      if (number === 1) await stop.click();
+      else {
+        await page.clock.fastForward((seconds - 3) * 1000);
+        await expect(answer).toContainText("00:01");
+        expect(checks).toHaveLength(1);
+        await page.clock.fastForward(1000);
+      }
+      const feedback = page.locator("[data-speaking-report]");
+      await expect(feedback).toContainText("Average " + averages[number - 1]);
+      await expect(feedback).toContainText(transcripts[number - 1]);
+      if (kind === "short") {
+        await expect(feedback.locator("dt")).toHaveText([
+          "Content " + (number === 1 ? 4 : 1) + "/5",
+          "Pronunciation 4/5",
+        ]);
+      }
+      expect(await page.evaluate(() => window.testMic?.readyState)).toBe("ended");
+    }
+    await page.getByRole("link", { name: "View speaking scores in History" }).click();
+    await expect(page.getByRole("heading", { name: "Speaking scores" })).toBeVisible();
+    await page.reload();
+    const scores = page.getByRole("region", { name: "Speaking scores" });
+    const rows = scores.locator(".rows > div");
+    await expect(rows).toContainText([titles[1], titles[0]]);
+    await expect(rows).toContainText([averages[1], averages[0]]);
+    if (kind === "short") await expect(scores).not.toContainText("Fluency");
+    expect(checks).toEqual([kind + "-1", kind + "-2"]);
+  });
+
+  test(task + " waits for a successful playback before recording on retry", async ({ page }) => {
+    await useTestMicrophone(page);
+    let uploads = 0;
+    await page.route("**/api/speaking*", (route) => {
+      uploads++;
+      return route.abort();
+    });
+    const clip = `**/audio/${kind}-1.mp3`;
+    await page.route(clip, (route) => route.abort());
+    await page.goto("/#speaking");
+    await practiceType(page, task);
+    const alerts = page.locator("article").getByRole("alert");
+    await expect(alerts).toContainText("prompt couldn’t play");
+    await expect(page.getByRole("button", { name: "Record response" })).toBeEnabled();
+    await expect(alerts).toHaveCount(1);
+    await expect(page.locator("[data-recording-dot]")).toHaveCount(0);
+    expect(await page.evaluate(() => window.testMic?.readyState)).toBe("ended");
+
+    await page.unroute(clip);
+    await page.getByRole("button", { name: "Record response" }).click();
+    const audio = page.locator(".player audio");
+    await expect(audio).toHaveJSProperty("paused", false);
+    // Let the prompt end naturally before starting or skipping prep.
+    if (hasPrep) {
+      await expect(page.getByRole("timer", { name: "Prep time" })).toHaveAttribute("data-active", "true", {
+        timeout: 15_000,
+      });
+      await expect(alerts).toHaveCount(0);
+      await page.getByRole("button", { name: "Skip prep" }).click();
+    }
+    await expect(page.locator("[data-recording-dot]")).toBeVisible({ timeout: 10_000 });
+    await expect(audio).toHaveJSProperty("ended", true);
+    await expect(alerts).toHaveCount(0);
+    await page.getByRole("button", { name: "Discard recording" }).click();
+    expect(uploads).toBe(0);
+  });
+
+  test(task + " cancels playback, discards recordings and keeps Timer only on Next", async ({ page }) => {
+    await useTestMicrophone(page);
+    await page.setViewportSize({ width: 320, height: 700 });
+    let uploads = 0;
+    await page.route("**/api/speaking*", (route) => {
+      uploads++;
+      return route.abort();
+    });
+    await page.goto("/#speaking");
+    await practiceType(page, task);
+    const audio = page.locator(".player audio");
+    const record = page.getByRole("button", { name: "Record response" });
+    const next = page.getByRole("button", { name: "Next", exact: true });
+    const stopTimer = page.getByRole("button", { name: "Stop timer" });
     await expect(audio).toHaveJSProperty("paused", false);
     await page.getByRole("button", { name: "Cancel" }).click();
-    await page.clock.fastForward(2000);
     await expect(audio).toHaveJSProperty("paused", true);
-  }
+    expect(await page.evaluate(() => window.testMic?.readyState)).toBe("ended");
+    await record.click();
+    await expect(audio).toHaveJSProperty("paused", false);
+    if (kind === "repeat") {
+      const listen = page.locator("[data-active]").filter({ hasText: "Listen" });
+      await expect(listen.locator("[data-ready-dot]")).toBeInViewport();
+      expect(await listen.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    await finishSpeakingPrompt(page);
+    if (hasPrep) {
+      const prep = page.getByRole("timer", { name: "Prep time" });
+      await expect(prep.locator("[data-ready-dot]")).toBeInViewport();
+      expect(await prep.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await page.getByRole("button", { name: "Skip prep" }).click();
+      const answer = page.getByRole("timer", { name: "Answer time" });
+      await expect(answer.locator("[data-recording-dot]")).toBeInViewport();
+      expect(await answer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    await page.evaluate(() => window.speakTestAnswer());
+    await page.getByRole("button", { name: "Discard recording" }).click();
+    await expect(record).toBeEnabled();
+    expect(await page.evaluate(() => window.testMic?.readyState)).toBe("ended");
+
+    await page.getByRole("button", { name: "Timer only" }).click();
+    await finishSpeakingPrompt(page);
+    if (hasPrep) await page.getByRole("button", { name: "Skip prep" }).click();
+    await stopTimer.click();
+    await next.click();
+    await finishSpeakingPrompt(page);
+    if (hasPrep) await page.getByRole("button", { name: "Skip prep" }).click();
+    await expect(page.locator("[data-recording-dot]")).toHaveCount(0);
+    await stopTimer.click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(record).toBeEnabled();
+    await expect(audio).toHaveJSProperty("paused", true);
+    expect(await page.evaluate(() => window.micRequests)).toBe(2);
+    await page.reload();
+    await expect(record).toBeEnabled();
+    await expect(audio).toHaveJSProperty("paused", true);
+    expect(await page.evaluate(() => window.micRequests)).toBe(0);
+    expect(uploads).toBe(0);
+  });
+}
+
+test("Respond to a situation can cancel prep and use both timers without recording", async ({ page }) => {
+  await useTestMicrophone(page);
+  let uploads = 0;
+  await page.route("**/api/speaking*", (route) => {
+    uploads++;
+    return route.abort();
+  });
+  await page.clock.install();
+  await page.goto("/#speaking");
+  await practiceType(page, "Respond to a situation");
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 3000)));
+  const prep = page.getByRole("timer", { name: "Prep time" });
+  const answer = page.getByRole("timer", { name: "Answer time" });
+  await finishSpeakingPrompt(page);
+  await expect(prep).toHaveAttribute("data-active", "true");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.clock.fastForward(20_000);
+  await expect(answer).toHaveAttribute("data-active", "false");
+  expect(await page.evaluate(() => window.testMic?.readyState)).toBe("ended");
+
+  await page.getByRole("button", { name: "Timer only" }).click();
+  await finishSpeakingPrompt(page);
+  await expect(prep).toHaveAttribute("data-active", "true");
+  await page.clock.fastForward(20_000);
+  await expect(answer).toHaveAttribute("data-active", "true");
+  await expect(answer.locator("[data-recording-dot]")).toHaveCount(0);
+  await page.clock.fastForward(39_000);
+  await expect(answer).toContainText("00:01");
+  await page.clock.fastForward(1000);
+  await expect(page.getByRole("button", { name: "Show sample" })).toBeEnabled();
+  expect(await page.evaluate(() => window.micRequests)).toBe(1);
+  expect(uploads).toBe(0);
 });
 
 test("speaking feedback and the saved recording survive review reload", async ({ page }) => {
@@ -1032,7 +1285,7 @@ test("speaking feedback and the saved recording survive review reload", async ({
   await expect(page.getByRole("button", { name: "Show sample" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Finish test" })).toBeDisabled();
   await page.getByRole("button", { name: "Skip prep" }).click();
-  await page.waitForFunction(() => window.toneEnded);
+  await page.evaluate(() => window.speakTestAnswer());
   expect(checks).toBe(0);
   await page.getByRole("button", { name: "Stop recording" }).click();
   await expect(page.locator(".speech").getByRole("alert")).toContainText("Please retry the check.");
@@ -1084,6 +1337,7 @@ test("speaking transcript keeps measured pauses between words through review", a
       const output = audio.createMediaStreamDestination();
       // Schedule on the audio clock only after prep ends, with gaps of 1.1s and 2.3s.
       window.addEventListener("play-test-answer", () => {
+        if (!output.stream.active) return;
         const tone = audio.createOscillator();
         const gain = audio.createGain();
         tone.connect(gain).connect(output);
@@ -1176,8 +1430,11 @@ test("speaking transcript highlights the flagged occurrence in an open answer on
   await page.goto("/#speaking");
   await practiceType(page, "Describe image");
   await page.getByRole("button", { name: "Record response" }).click();
+  const prepDot = page.getByRole("timer", { name: "Prep time" }).locator("[data-ready-dot]");
+  await expect(prepDot).toHaveCSS("background-color", "rgb(229, 172, 0)");
+  await expect(page.getByText("Listen", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Skip prep" }).click();
-  await page.waitForFunction(() => window.toneEnded);
+  await page.evaluate(() => window.speakTestAnswer());
   await page.getByRole("button", { name: "Stop recording" }).click();
   await page.setViewportSize({ width: 320, height: 820 });
   await page.getByRole("button", { name: "Check with AI" }).click();
@@ -1203,12 +1460,13 @@ test("microphone denial leaves speaking self-review available without uploading 
     requests++;
     return route.abort();
   });
-  await openFirstSavedQuestion(page, "speaking", "Read aloud");
-  await page.getByRole("button", { name: "Record response" }).click();
+  await page.goto("/#speaking");
+  await practiceType(page, "Read aloud");
   await expect(page.locator(".speech").getByRole("alert")).toContainText("Microphone access was denied");
   await expect(page.getByRole("button", { name: "Check with AI" })).toHaveCount(0);
   await page.getByRole("button", { name: "Show sample" }).click();
-  await page.getByRole("button", { name: "Finish test" }).click();
+  await page.getByRole("button", { name: "Finish early" }).click();
+  await page.getByRole("button", { name: "Submit test" }).click();
   await expect(page.locator("h1")).toHaveText("Self-review");
   expect(requests).toBe(0);
 });

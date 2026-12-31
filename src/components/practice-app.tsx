@@ -18,6 +18,7 @@ import {
 import { notifyAccountChange, useAccountSync } from "@/lib/auth-client";
 import { buildInsights } from "@/lib/insights";
 import { assessDraftItem } from "@/lib/attempts";
+import { isAutomaticSpeaking } from "@/lib/speaking-limits";
 import { AccountDialog } from "./account";
 import { practiceProgress, StartDialog, type PendingStart } from "./practice-start";
 import { createPracticeStore, type Attempt, type Progress, type StorageMode } from "@/lib/storage";
@@ -44,6 +45,7 @@ export function PracticeApp({ user, questions }: { user: User; questions: Questi
   });
   const [route, setRoute] = useState("practice");
   const [draft, setDraft] = useState<Session | null>(null);
+  const [speakingLaunch, setSpeakingLaunch] = useState<string>();
   const [pending, setPending] = useState<PendingStart | null>(null);
   const [ready, setReady] = useState(false);
   const [writes, setWrites] = useState(0);
@@ -81,7 +83,9 @@ export function PracticeApp({ user, questions }: { user: User; questions: Questi
     loadQuestions(questions);
     setNow(new Date());
     const navigate = () => {
-      setRoute(getRoute());
+      const nextRoute = getRoute();
+      setRoute(nextRoute);
+      if (nextRoute !== "session") setSpeakingLaunch(undefined);
       setPending(null);
       setProfile(false);
       window.scrollTo(0, 0);
@@ -149,6 +153,9 @@ export function PracticeApp({ user, questions }: { user: User; questions: Questi
     }
   }, [route, ready, draft, storage]);
   function begin(d: Session) {
+    // Only Practice on the Speaking page can arm the microphone on entry.
+    const automatic = route === "speaking" && isAutomaticSpeaking(index.get(d.ids[d.position])?.kind);
+    setSpeakingLaunch(automatic ? d.id : undefined);
     update(d);
     setPending(null);
     location.hash = "session";
@@ -249,7 +256,15 @@ export function PracticeApp({ user, questions }: { user: User; questions: Questi
   const material = skill === "writing" && (source === "pdf" || source === "extra") ? source : "all";
   if (route === "session" && draft && ready)
     return (
-      <Test key={draft.id} {...save} accountId={user.id} draft={draft} update={update} finish={finish} />
+      <Test
+        key={draft.id}
+        {...save}
+        accountId={user.id}
+        draft={draft}
+        startSpeaking={speakingLaunch === draft.id}
+        update={update}
+        finish={finish}
+      />
     );
   return (
     <>

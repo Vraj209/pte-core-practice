@@ -1,9 +1,9 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { Hourglass, Microphone, Stop, Timer, Trash, Waveform } from "@phosphor-icons/react";
+import { Hourglass, Microphone, SpeakerHigh, Stop, Timer, Trash, Waveform } from "@phosphor-icons/react";
 import { time, type Question } from "@/lib/practice";
 import { practiceFetch } from "@/lib/practice-fetch";
 import { speakingAverage, speakingTraits } from "@/lib/speaking-focus";
-import { speakingTiming } from "@/lib/speaking-limits";
+import { hasSpeakingPrompt, isAutomaticSpeaking, speakingTiming } from "@/lib/speaking-limits";
 import { recordingPauses } from "@/lib/speaking-pauses";
 import { speakingResultSchema, type SpeakingResult } from "@/lib/speaking-report";
 import { SpeakingTranscript } from "./speaking-transcript";
@@ -15,7 +15,7 @@ type RecorderProps = SpeakingProps & {
   children: React.ReactNode;
   prompt: React.RefObject<HTMLAudioElement | null>;
   autoStart?: RecordingMode;
-  onReadingMode: (mode: RecordingMode) => void;
+  onModeChange: (mode: RecordingMode) => void;
   locked: boolean;
   practised: boolean;
   onPractise: (done: boolean) => void;
@@ -44,7 +44,7 @@ export function SpeakingRecorder({
   q,
   prompt,
   autoStart,
-  onReadingMode,
+  onModeChange,
   accountId,
   locked,
   practised,
@@ -52,16 +52,18 @@ export function SpeakingRecorder({
   onChecked,
   onBusy,
 }: RecorderProps) {
-  const reading = q.kind === "aloud";
+  const hasPrompt = hasSpeakingPrompt(q.kind);
+  const automatic = isAutomaticSpeaking(q.kind);
   const timing = speakingTiming(q);
+  const timerFirst = q.kind === "aloud" || q.kind === "situation";
   const mic = useSpeakingRecorder({
     locked,
-    prompt,
+    prompt: hasPrompt ? prompt : undefined,
     timing,
     onReady(audio) {
       onPractise(true);
       // The final recorder event owns this blob, including when the answer timer stops it.
-      if (reading) void check(audio);
+      if (automatic) void check(audio);
     },
   });
   const [checking, setChecking] = useState(false);
@@ -78,13 +80,13 @@ export function SpeakingRecorder({
   }, [busy, onBusy]);
   useEffect(() => () => request.current?.abort(), []);
 
-  const startNext = useEffectEvent((mode: RecordingMode) => mic.start(mode));
+  const startAutomatically = useEffectEvent((mode: RecordingMode) => mic.start(mode));
   useEffect(() => {
     if (!autoStart || locked) return;
     // Cancel a superseded mount before requesting microphone permission.
     let cancelled = false;
     queueMicrotask(() => {
-      if (!cancelled) void startNext(autoStart);
+      if (!cancelled) void startAutomatically(autoStart);
     });
     return () => {
       cancelled = true;
@@ -93,7 +95,7 @@ export function SpeakingRecorder({
 
   function start(mode: RecordingMode) {
     setError("");
-    if (reading) onReadingMode(mode);
+    if (automatic) onModeChange(mode);
     void mic.start(mode);
   }
 
@@ -132,18 +134,18 @@ export function SpeakingRecorder({
   }
 
   if (locked && !mic.url) return children;
+  const listening = mic.phase === "listening";
   const preparing = mic.phase === "preparing";
   const answering = mic.phase === "answering" || mic.phase === "stopping";
   const recording = mic.phase === "answering" && !mic.timerOnly;
   const finished = mic.phase === "finished";
   const prepLeft = preparing ? mic.remaining : answering || finished ? 0 : timing.prep;
   const answerLeft = finished ? 0 : answering ? mic.remaining : timing.answer;
+  const readyDot = <span className={styles.dot} data-ready-dot aria-hidden />;
   const status = {
     idle: q.audio && !mic.url ? "The prompt plays first." : "",
     requesting: "Waiting for microphone…",
-    listening: timing.prep
-      ? "Listen. Prep starts after the audio."
-      : "Listen. Speak as soon as the audio ends.",
+    listening: timing.prep ? "Prep starts after the audio." : "Speak as soon as the audio ends.",
     preparing: mic.timerOnly ? "Prepare to speak." : "Recording starts when prep ends.",
     answering: mic.timerOnly ? "Speak now." : "Recording · Speak now",
     stopping: "Finishing recording…",
@@ -152,15 +154,27 @@ export function SpeakingRecorder({
 
   return (
     <>
-      {!reading && children}
+      {!timerFirst && children}
       <div className="speech">
         {!locked && (
-          <div className={styles.timing} data-reading={reading && mic.busy}>
-            <div role="timer" aria-label="Prep time" data-active={preparing}>
-              <Hourglass aria-hidden />
-              Prep time
-              <b>{time(prepLeft)}</b>
-            </div>
+          <div className={styles.timing} data-sticky={timerFirst && mic.busy}>
+            {q.kind === "repeat" && (
+              <div className={styles.preparation} data-active={listening}>
+                <span className={styles.phaseLabel}>
+                  {listening ? readyDot : <SpeakerHigh aria-hidden />}
+                  Listen
+                </span>
+              </div>
+            )}
+            {timing.prep > 0 && (
+              <div className={styles.preparation} role="timer" aria-label="Prep time" data-active={preparing}>
+                <span className={styles.phaseLabel}>
+                  {preparing ? readyDot : <Hourglass aria-hidden />}
+                  Prep time
+                </span>
+                <b>{time(prepLeft)}</b>
+              </div>
+            )}
             <div
               role="timer"
               aria-label="Answer time"
@@ -169,8 +183,8 @@ export function SpeakingRecorder({
               data-urgent={answering && answerLeft <= 5}
             >
               {recording ? (
-                <span className={styles.recordingLabel}>
-                  <span data-recording-dot aria-hidden />
+                <span className={styles.phaseLabel}>
+                  <span className={styles.dot} data-recording-dot aria-hidden />
                   Recording
                 </span>
               ) : (
@@ -183,7 +197,7 @@ export function SpeakingRecorder({
             </div>
           </div>
         )}
-        {reading && children}
+        {timerFirst && children}
         {!locked && !checking && (
           <div className={styles.controls}>
             {mic.busy ? (
@@ -197,7 +211,7 @@ export function SpeakingRecorder({
                     Skip prep
                   </button>
                 )}
-                {reading && recording && (
+                {automatic && recording && (
                   <button className="text-btn" onClick={mic.discard}>
                     Discard recording
                   </button>
@@ -211,7 +225,7 @@ export function SpeakingRecorder({
                 </button>
                 {mic.audio ? (
                   <button className="primary" onClick={() => mic.audio && check(mic.audio)}>
-                    {reading ? "Retry AI check" : "Check with AI"}
+                    {automatic ? "Retry AI check" : "Check with AI"}
                   </button>
                 ) : (
                   <button className="text-btn" onClick={() => start("timer")}>
@@ -246,7 +260,7 @@ export function SpeakingRecorder({
               ? "This preview disappears when you leave the question."
               : mic.timerOnly && (mic.busy || finished)
                 ? "Timer only. Your microphone is off."
-                : reading
+                : automatic
                   ? "When recording stops, OpenAI checks your answer. The app saves it privately and locks it after a successful check."
                   : "Audio stays on this question unless you choose Check with AI. Checking sends it to OpenAI, saves it privately and locks your answer."}
         </p>

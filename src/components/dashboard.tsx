@@ -29,10 +29,10 @@ import {
 } from "@/lib/practice";
 import { MIN_MEASURED, SCORE_GUIDE, type Counts, type Insights, type TypeInsight } from "@/lib/insights";
 import type { Attempt } from "@/lib/storage";
-import { Back, Brand, SkillIcon, type Start } from "./common";
+import { Back, Brand, SkillIcon, speakingStart, type Start } from "./common";
 import { isSummary } from "@/lib/summary-score";
 import { writingLimit } from "@/lib/writing-timer";
-import { speakingTiming } from "@/lib/speaking-limits";
+import { isAutomaticSpeaking, speakingTiming } from "@/lib/speaking-limits";
 
 export function Header({
   route,
@@ -222,6 +222,11 @@ function TypeResults({
     return (
       <div className="type-results">
         {q.kind === "aloud" ? "30–40s prep · 30–40s answer" : `${prepLabel} · ${answer}s answer`}
+        {isAutomaticSpeaking(q.kind) && (
+          <span id={q.kind + "-start"}>
+            Practice {speakingStart[q.kind]}, then records and checks your answer with AI.
+          </span>
+        )}
       </div>
     );
   }
@@ -277,6 +282,7 @@ export function SkillPage({ skill, insights, start, material }: SkillProps) {
         <div className="rows">
           {kinds.map((k) => {
             const subset = pool.filter((q) => q.kind === k);
+            const description = isAutomaticSpeaking(k) ? k + "-start" : undefined;
             const progress = poolCounts(subset, insights.completedIds);
             const points = insights.sections.find(
               (section) => section.skill === skill && section.kind === k && section.total === subset.length,
@@ -284,7 +290,12 @@ export function SkillPage({ skill, insights, start, material }: SkillProps) {
             return (
               <div className={"row type-row progress-row " + skill} key={k}>
                 <SkillIcon skill={skill} />
-                <button className="row-title" aria-label={types[k]} onClick={() => start(subset, types[k])}>
+                <button
+                  className="row-title"
+                  aria-label={types[k]}
+                  aria-describedby={description}
+                  onClick={() => start(subset, types[k])}
+                >
                   {types[k]}
                   {points && insights.weakest.includes(points) && (
                     <small className="practice-focus">Recommended for review</small>
@@ -301,7 +312,11 @@ export function SkillPage({ skill, insights, start, material }: SkillProps) {
                   </div>
                   <CompletionBar counts={progress} />
                 </div>
-                <button className="action-text" onClick={() => start(subset, types[k])}>
+                <button
+                  className="action-text"
+                  aria-describedby={description}
+                  onClick={() => start(subset, types[k])}
+                >
                   Practice <ArrowRight />
                 </button>
                 <TypeResults

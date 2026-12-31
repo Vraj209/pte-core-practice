@@ -7,7 +7,7 @@ type Options = {
   locked: boolean;
   onReady: (audio: Blob) => void;
   timing: SpeakingTiming;
-  prompt: React.RefObject<HTMLAudioElement | null>;
+  prompt?: React.RefObject<HTMLAudioElement | null>;
 };
 
 type Phase = "idle" | "requesting" | "listening" | "preparing" | "answering" | "stopping" | "finished";
@@ -155,14 +155,17 @@ export function useSpeakingRecorder({ locked, onReady, prompt, timing }: Options
     }
 
     function begin() {
+      if (!prompt) return prepare();
       const audio = prompt.current;
-      if (!audio) return prepare();
+      if (!audio) return fail("The audio prompt is unavailable. Please try again.");
       capture.prompt = audio;
       setPhase("listening");
-      const failed = () => fail("The prompt couldn’t play. Check your connection and try again.");
+      // The player reports media errors. A blocked play() can reject without a media error.
+      const failed = () => fail(audio.error ? "" : "The prompt couldn’t play. Please try again.");
       const options = { once: true, signal: capture.listeners.signal };
       audio.addEventListener("ended", prepare, options);
       audio.addEventListener("error", failed, options);
+      if (audio.error) audio.load();
       audio.currentTime = 0;
       void audio.play().catch(failed);
     }
