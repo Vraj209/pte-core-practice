@@ -15,6 +15,7 @@ const result: SpeakingResult = {
   recordingId: crypto.randomUUID(),
   report: {
     transcript: "We will change the classroom.",
+    pauses: [{ startMs: 1200, durationMs: 2100, before: 8 }],
     content: { score: 2, feedback: "You left out the reason for the change." },
     pronunciation: { score: 5, feedback: "Classroom sounded clear." },
     fluency: { score: 4, feedback: "You kept a steady rhythm." },

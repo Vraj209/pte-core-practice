@@ -5,6 +5,7 @@ import { sessionReader } from "@/lib/auth-server";
 import { index, type Question } from "@/lib/practice";
 import { assessSpeaking, SpeakingError } from "@/lib/speaking-ai";
 import { MAX_SPEAKING_BYTES } from "@/lib/speaking-limits";
+import { pauseIntervalsSchema } from "@/lib/speaking-report";
 import { speakingStorage } from "@/lib/speaking-storage";
 
 const headers = {
@@ -94,13 +95,19 @@ let recent: { owner: string; time: number }[] = [];
 
 export function POST(request: NextRequest) {
   return withRecording(request, async (q, owner, signal) => {
+    let pauses;
+    try {
+      pauses = pauseIntervalsSchema.parse(JSON.parse(request.headers.get("x-speaking-pauses") ?? "[]"));
+    } catch {
+      return error("Invalid pause timings.", 400);
+    }
     const { audio, mime } = await readRecording(request);
     const time = Date.now();
     recent = recent.filter((check) => time - check.time < 60_000);
     if (recent.length >= 30 || recent.filter((check) => check.owner === owner).length >= 8)
       return error("Too many speaking checks. Try again in a minute.", 429);
     recent.push({ owner, time });
-    const report = await assessSpeaking(q, audio, mime, signal);
+    const report = await assessSpeaking(q, audio, mime, signal, pauses);
     signal.throwIfAborted();
     const recordingId = randomUUID();
     await speakingStorage.put(owner, q.id, recordingId, audio, mime, signal);

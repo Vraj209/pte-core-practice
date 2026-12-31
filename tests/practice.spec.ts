@@ -687,6 +687,38 @@ test("writing and speaking keep open-ended answers out of graded accuracy", asyn
   await expect(page.locator(".tally-incorrect")).toHaveCount(0);
 });
 
+test("Read aloud plays the passage only in the sample response and answer review", async ({ page }) => {
+  await openFirstSavedQuestion(page, "speaking", "Read aloud");
+  await expect(page.locator("audio")).toHaveCount(0);
+  const passage = await page.locator(".passage").innerText();
+  const buffer = Promise.withResolvers<void>();
+  await page.route("**/audio/aloud-1.mp3", async (route) => {
+    await buffer.promise;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Show sample" }).click();
+  const audio = page.locator(".feedback audio");
+  await expect(page.locator(".feedback .answer")).toHaveText(passage);
+  await expect(audio).toHaveAttribute("src", "/audio/aloud-1.mp3");
+  await expect(audio).toHaveJSProperty("paused", true);
+  const play = page.getByRole("button", { name: "Play audio", exact: true });
+  await play.press("Space");
+  await page.getByRole("button", { name: "Pause audio" }).press("Space");
+  buffer.resolve();
+  await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.duration)).toBeGreaterThan(0);
+  await expect(page.locator(".feedback").getByRole("alert")).toHaveCount(0);
+  await play.click();
+  await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Pause audio" }).click();
+  await chooseOption(page, "Playback speed", "0.75×");
+  await expect(audio).toHaveJSProperty("playbackRate", 0.75);
+
+  await page.getByRole("button", { name: "Finish test" }).click();
+  await expect(page.locator(".review-item .feedback audio")).toHaveAttribute("src", "/audio/aloud-1.mp3");
+  await page.getByRole("button", { name: "Replay audio" }).click();
+  await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0);
+});
+
 test("Speaking shows prep and answer limits before starting each task", async ({ page }) => {
   await page.goto("/#speaking");
   for (const [title, timing] of [
@@ -714,6 +746,7 @@ async function useTestMicrophone(page: Page) {
       const audio = new AudioContext();
       const output = audio.createMediaStreamDestination();
       window.testMic = output.stream.getAudioTracks()[0];
+      window.toneEnded = false;
       const tone = audio.createOscillator();
       tone.connect(output);
       tone.onended = () => (window.toneEnded = true);
@@ -724,8 +757,24 @@ async function useTestMicrophone(page: Page) {
   });
 }
 
-test("speaking prep can be cancelled and a fresh recording stops at the answer limit", async ({ page }) => {
+const readingReport = {
+  transcript: "Schools hold conferences four times a year.",
+  content: { score: 4, feedback: "Include who attends the conferences." },
+  pronunciation: { score: 4, feedback: "Keep the final sound in schools." },
+  fluency: { score: 3, feedback: "Pause after the first sentence." },
+  nextStep: "Practise saying four times a year as one phrase.",
+};
+
+test("Read aloud checks once at the answer limit and starts prep on Next", async ({ page }) => {
   await useTestMicrophone(page);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  let checks = 0;
+  await page.route("**/api/speaking*", (route) => {
+    expect(route.request().method()).toBe("POST");
+    expect(new URL(route.request().url()).searchParams.get("questionId")).toBe("aloud-1");
+    checks++;
+    return route.fulfill({ json: { recordingId: crypto.randomUUID(), report: readingReport } });
+  });
   await page.clock.install();
   await page.goto("/#speaking");
   await practiceType(page, "Read aloud");
@@ -743,7 +792,18 @@ test("speaking prep can be cancelled and a fresh recording stops at the answer l
   await page.clock.fastForward(30_000);
   await expect(prep).toContainText("00:30");
   await expect(next).toBeEnabled();
+
+  await page.getByRole("button", { name: "Timer only" }).click();
+  await page.getByRole("button", { name: "Skip prep" }).click();
+  await expect(answer).toHaveAttribute("data-active", "true");
+  await expect(answer).not.toHaveAttribute("data-recording", "true");
+  await page.getByRole("button", { name: "Stop timer" }).click();
+  await next.click();
+  await expect(prep).toHaveAttribute("data-active", "true");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   expect(await page.evaluate(() => !!window.testMic)).toBe(false);
+  expect(checks).toBe(0);
 
   await page.getByRole("button", { name: "Record response" }).click();
   await expect(page.getByRole("button", { name: "Skip prep" })).toBeVisible();
@@ -753,6 +813,13 @@ test("speaking prep can be cancelled and a fresh recording stops at the answer l
   await expect(stop).toHaveCount(0);
   await page.clock.fastForward(1000);
   await expect(stop).toBeEnabled();
+  await expect(answer).toHaveAttribute("data-recording", "true");
+  const dot = answer.locator("[data-recording-dot]");
+  await expect(dot).toBeVisible();
+  await expect(dot).not.toHaveCSS("animation-name", "none");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(dot).toHaveCSS("animation-name", "none");
+  await expect(dot).toBeVisible();
   expect(await page.evaluate(() => window.testMic?.enabled)).toBe(true);
   await expect(next).toBeDisabled();
   await page.clock.fastForward(29_000);
@@ -760,14 +827,103 @@ test("speaking prep can be cancelled and a fresh recording stops at the answer l
   // The synthetic audio runs in real time, independently of the browser clock.
   await expect.poll(() => page.evaluate(() => window.toneEnded)).toBe(true);
   await page.clock.fastForward(1000);
-  await expect(page.getByLabel("Your recording")).toHaveAttribute("src", /^blob:/);
-  await expect(answer).toContainText("00:00");
-  await expect(page.locator(".speech")).toContainText("Time’s up.");
+  await expect(page.locator("[data-speaking-report]")).toContainText(readingReport.transcript);
+  await expect(page.locator("[data-speaking-report]")).toContainText("Average 3.7/5");
+  expect(checks).toBe(1);
   expect(await page.evaluate(() => window.testMic?.readyState)).toBe("ended");
   await expect(next).toBeEnabled();
   await next.click();
+  await expect(prep).toHaveAttribute("data-active", "true");
   await expect(prep).toContainText("00:40");
   await expect(answer).toContainText("00:40");
+  expect(await page.evaluate(() => window.testMic?.enabled)).toBe(false);
+  await page.clock.fastForward(1000);
+  await expect(prep).toContainText("00:39");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.clock.fastForward(40_000);
+  await expect(next).toBeEnabled();
+  expect(await page.evaluate(() => window.testMic?.readyState)).toBe("ended");
+  expect(checks).toBe(1);
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.getByRole("link", { name: "View speaking scores in History" }).click();
+  const scores = page.getByRole("region", { name: "Speaking scores" });
+  await expect(scores.getByRole("heading", { name: "Speaking scores" })).toBeInViewport();
+  await expect(scores).toContainText("3.7/5");
+  await expect(scores).toContainText("Fluency 3.0/5");
+  await page.getByRole("link", { name: "Resume test" }).click();
+  await expect(page.locator("[data-speaking-report]")).toContainText("Average 3.7/5");
+});
+
+test("Read aloud scores start a new practice set with the lowest average first", async ({ page }) => {
+  await useTestMicrophone(page);
+  const contentScores = [4, 3, 1];
+  let checks = 0;
+  await page.route("**/api/speaking*", (route) => {
+    const report = {
+      ...readingReport,
+      content: { ...readingReport.content, score: contentScores[checks++] },
+    };
+    return route.fulfill({ json: { recordingId: crypto.randomUUID(), report } });
+  });
+  await page.goto("/#speaking");
+  await practiceType(page, "Read aloud");
+  await page.getByRole("button", { name: "Record response" }).click();
+  const passages = [];
+  for (const score of contentScores) {
+    if (passages.length) await page.getByRole("button", { name: "Next", exact: true }).click();
+    await page.getByRole("button", { name: "Skip prep" }).click();
+    passages.push(await page.locator(".passage").innerText());
+    await page.waitForFunction(() => window.toneEnded);
+    await page.getByRole("button", { name: "Stop recording" }).click();
+    await expect(page.locator("[data-speaking-report]")).toContainText("Content " + score + "/5");
+  }
+  expect(checks).toBe(3);
+  await page.getByText("Finish early").click();
+  await page.getByText("Submit test").click();
+  await page.locator("nav").getByText("History").click();
+  await page.setViewportSize({ width: 320, height: 820 });
+  const scores = page.getByRole("region", { name: "Speaking scores" });
+  await expect(scores).toContainText(/2\.7\/5.*3\.3\/5.*3\.7\/5/);
+  expect(await scores.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await scores.getByRole("button", { name: "Practise lowest 3" }).click();
+  await expect(page.locator(".question-jump")).toContainText("1 of 3");
+  await expect(page.locator(".passage")).toHaveText(passages[2]);
+});
+
+test("Read aloud discard, Back, question jumps and reload never submit an answer", async ({ page }) => {
+  await useTestMicrophone(page);
+  let uploads = 0;
+  await page.route("**/api/speaking*", (route) => {
+    uploads++;
+    return route.abort();
+  });
+  await page.goto("/#speaking");
+  await practiceType(page, "Read aloud");
+  const next = page.getByRole("button", { name: "Next", exact: true });
+  const back = page.getByRole("button", { name: "Back", exact: true });
+  const record = page.getByRole("button", { name: "Record response" });
+  await expect(record).toBeEnabled();
+  expect(await page.evaluate(() => !!window.testMic)).toBe(false);
+  await next.click();
+  await page.getByRole("button", { name: "Skip prep" }).click();
+  await page.waitForFunction(() => window.toneEnded);
+  await page.getByRole("button", { name: "Discard recording" }).click();
+  await expect(record).toBeEnabled();
+  expect(await page.evaluate(() => window.testMic?.readyState)).toBe("ended");
+  await page.getByRole("button", { name: "Show sample" }).click();
+  await back.click();
+  await expect(record).toBeEnabled();
+  await next.click();
+  await expect(page.locator(".feedback")).toContainText("Sample response");
+  await page.getByRole("button", { name: "Question 3, unanswered", exact: true }).click();
+  await expect(record).toBeEnabled();
+  expect(await page.evaluate(() => window.testMic?.readyState)).toBe("ended");
+  await page.reload();
+  await expect(page.locator(".question-jump")).toContainText("Question 3 of");
+  await expect(record).toBeEnabled();
+  expect(await page.evaluate(() => !!window.testMic)).toBe(false);
+  expect(uploads).toBe(0);
 });
 
 for (const { task, prep, answer } of [
@@ -846,13 +1002,7 @@ test("starting a Speaking attempt cancels pending autoplay even after Cancel", a
 test("speaking feedback and the saved recording survive review reload", async ({ page }) => {
   await useTestMicrophone(page);
   const recordingId = crypto.randomUUID();
-  const report = {
-    transcript: "Schools host conferences four times a year.",
-    content: { score: 4, feedback: "Include who attends the conferences." },
-    pronunciation: { score: 4, feedback: "Keep the final sound in schools." },
-    fluency: { score: 3, feedback: "Pause after the first sentence." },
-    nextStep: "Practise saying four times a year as one phrase.",
-  };
+  const report = readingReport;
   let recording: Buffer | null = null;
   let checks = 0;
   await page.route("**/api/speaking*", async (route) => {
@@ -861,6 +1011,7 @@ test("speaking feedback and the saved recording survive review reload", async ({
     expect(params.get("questionId")).toBe("aloud-1");
     if (request.method() === "POST") {
       expect(request.headers()["content-type"]).toMatch(/^audio\/webm/);
+      if (recording) expect(request.postDataBuffer()).toEqual(recording);
       recording = request.postDataBuffer();
       expect(recording?.length).toBeGreaterThan(0);
       if (++checks === 1) return route.fulfill({ status: 502, json: { error: "Please retry the check." } });
@@ -882,20 +1033,32 @@ test("speaking feedback and the saved recording survive review reload", async ({
   await expect(page.getByRole("button", { name: "Finish test" })).toBeDisabled();
   await page.getByRole("button", { name: "Skip prep" }).click();
   await page.waitForFunction(() => window.toneEnded);
-  await page.getByRole("button", { name: "Stop recording" }).click();
-  const preview = await page.getByLabel("Your recording").getAttribute("src");
   expect(checks).toBe(0);
-  await page.getByRole("button", { name: "Check with AI" }).click();
+  await page.getByRole("button", { name: "Stop recording" }).click();
   await expect(page.locator(".speech").getByRole("alert")).toContainText("Please retry the check.");
-  await expect(page.getByLabel("Your recording")).toHaveAttribute("src", preview!);
-  await page.getByRole("button", { name: "Check with AI" }).click();
+  await expect(page.getByLabel("Your recording")).toHaveAttribute("src", /^blob:/);
+  await expect(page.getByRole("button", { name: "Check with AI" })).toHaveCount(0);
+  expect(checks).toBe(1);
+  await page.getByRole("button", { name: "Retry AI check" }).click();
   await expect(page.locator("article")).toContainText(report.transcript);
+  expect(checks).toBe(2);
+  const feedback = page.locator("[data-speaking-report]");
+  const correct = feedback.locator("p .good-text");
+  await expect(correct).toHaveText(["Schools", "conferences", "four", "times", "a", "year"]);
+  await expect(correct.first()).toHaveCSS("color", "rgb(17, 99, 68)");
+  await expect(feedback.locator("mark")).toHaveText("hold");
+  await expect(feedback.locator("mark")).toHaveCSS("color", "rgb(171, 52, 55)");
+  await expect(feedback.locator("mark")).toHaveCSS("text-decoration-line", "underline");
+  await feedback.getByText("Missing from your transcript").click();
+  await expect(feedback.locator("details p")).toContainText("host parent teacher");
   await page.getByRole("button", { name: "Finish test" }).click();
   const review = page.locator(".review-item");
   await expect(review).toContainText(report.transcript);
   await page.reload();
   await expect(review).toContainText(report.transcript);
   await expect(review).toContainText(report.pronunciation.feedback);
+  await expect(feedback.locator("mark")).toHaveText("hold");
+  await expect(correct.last()).toHaveText("year");
   await expect(review).toContainText(report.nextStep);
   await review.getByRole("button", { name: "Load recording" }).click();
   await expect(review.getByLabel("Saved recording")).toHaveAttribute("src", /^blob:/);
@@ -905,6 +1068,128 @@ test("speaking feedback and the saved recording survive review reload", async ({
   await expect(review).toContainText("Recording deleted.");
   expect(recording).toBeNull();
   await expect(review).toContainText(report.nextStep);
+  await page.locator("nav").getByText("History").click();
+  const scores = page.getByRole("region", { name: "Speaking scores" });
+  await expect(scores).toContainText("Parent Teacher Conferences");
+  await scores.getByRole("button", { name: "Practise Parent Teacher Conferences" }).click();
+  await expect(page.locator(".passage")).toContainText("Schools host parent teacher conferences");
+  await expect(page.getByRole("button", { name: "Record response" })).toBeEnabled();
+  expect(checks).toBe(2);
+});
+
+test("speaking transcript keeps measured pauses between words through review", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const audio = new AudioContext();
+      const output = audio.createMediaStreamDestination();
+      // Schedule on the audio clock only after prep ends, with gaps of 1.1s and 2.3s.
+      window.addEventListener("play-test-answer", () => {
+        const tone = audio.createOscillator();
+        const gain = audio.createGain();
+        tone.connect(gain).connect(output);
+        const start = audio.currentTime + 0.1;
+        for (const offset of [0, 1.5, 4.2]) {
+          gain.gain.setValueAtTime(0.3, start + offset);
+          gain.gain.setValueAtTime(0, start + offset + 0.4);
+        }
+        tone.onended = () => (window.toneEnded = true);
+        tone.start(start);
+        tone.stop(start + 4.7);
+      });
+      return output.stream;
+    };
+  });
+  const transcript = "Schools hold conferences, four times a year.";
+  const durations: string[] = [];
+  await page.route("**/api/speaking*", (route) => {
+    const request = route.request();
+    expect(request.method()).toBe("POST");
+    const gaps: { startMs: number; durationMs: number }[] = JSON.parse(
+      request.headers()["x-speaking-pauses"] ?? "[]",
+    );
+    expect(gaps).toHaveLength(2);
+    const pauses = gaps.map((gap, i) => {
+      expect(Math.abs(gap.durationMs - [1100, 2300][i])).toBeLessThan(200);
+      durations.push((gap.durationMs / 1000).toFixed(1));
+      return { ...gap, before: transcript.indexOf(i === 0 ? "hold" : "four") };
+    });
+    const report = {
+      transcript,
+      pauses,
+      content: { score: 3, feedback: "Mention the parents and teachers." },
+      pronunciation: { score: 4, feedback: "The word schools was clear." },
+      fluency: { score: 3, feedback: "Keep related words together." },
+      nextStep: "Read the first clause in one breath.",
+    };
+    return route.fulfill({ json: { recordingId: crypto.randomUUID(), report } });
+  });
+
+  await openFirstSavedQuestion(page, "speaking", "Read aloud");
+  await page.getByRole("button", { name: "Record response" }).click();
+  await page.getByRole("button", { name: "Skip prep" }).click();
+  await page.evaluate(() => window.dispatchEvent(new Event("play-test-answer")));
+  await page.waitForFunction(() => window.toneEnded);
+  await page.getByRole("button", { name: "Stop recording" }).click();
+  await page.setViewportSize({ width: 320, height: 820 });
+  const feedback = page.locator("[data-speaking-report]");
+  const markers = feedback.locator("[data-pause]");
+  await expect(feedback.locator("p .good-text, p mark, p [data-pause]")).toHaveText([
+    "Schools",
+    /Extra pause/,
+    "hold",
+    "conferences",
+    /Long pause/,
+    "four",
+    "times",
+    "a",
+    "year",
+  ]);
+  await expect(markers).toContainText(durations);
+  await expect(feedback.locator("mark")).toHaveText("hold");
+  await expect(feedback.locator("mark")).toHaveCSS("color", "rgb(171, 52, 55)");
+  await expect(feedback.locator("p .good-text").first()).toHaveCSS("color", "rgb(17, 99, 68)");
+  expect(await feedback.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.getByRole("button", { name: "Finish test" }).click();
+  await expect(page.locator(".review-item [data-pause]")).toHaveCount(2);
+  await page.reload();
+  await expect(markers).toContainText([/Extra pause/, /Long pause/]);
+  await expect(markers).toContainText(durations);
+});
+
+test("speaking transcript highlights the flagged occurrence in an open answer on mobile", async ({
+  page,
+}) => {
+  await useTestMicrophone(page);
+  const transcript = "The two pictures are similar. The girl are holding a [unclear] bag.";
+  const start = transcript.lastIndexOf("are");
+  const report = {
+    transcript,
+    mistakes: [{ start, end: start + 3 }],
+    content: { score: 4, feedback: "You described the bag." },
+    pronunciation: { score: 4, feedback: "Keep the ending of pictures clear." },
+    fluency: { score: 4, feedback: "You kept a steady pace." },
+    nextStep: "Try saying “The girl is holding a bag.”",
+  };
+  await page.route("**/api/speaking*", (route) =>
+    route.fulfill({ json: { recordingId: crypto.randomUUID(), report } }),
+  );
+  await page.goto("/#speaking");
+  await practiceType(page, "Describe image");
+  await page.getByRole("button", { name: "Record response" }).click();
+  await page.getByRole("button", { name: "Skip prep" }).click();
+  await page.waitForFunction(() => window.toneEnded);
+  await page.getByRole("button", { name: "Stop recording" }).click();
+  await page.setViewportSize({ width: 320, height: 820 });
+  await page.getByRole("button", { name: "Check with AI" }).click();
+  const feedback = page.locator("[data-speaking-report]");
+  await expect(feedback).toContainText(transcript);
+  await expect(feedback.locator("mark")).toHaveText("are");
+  await expect(feedback.locator("p .good-text").filter({ hasText: /^are$/ })).toHaveCount(1);
+  await expect(feedback.locator("p .muted")).toHaveText("[unclear]");
+  await expect(feedback.locator("details")).toHaveCount(0);
+  expect(await feedback.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.reload();
+  await expect(feedback.locator("mark")).toHaveText("are");
 });
 
 test("microphone denial leaves speaking self-review available without uploading audio", async ({ page }) => {

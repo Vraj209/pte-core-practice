@@ -10,6 +10,7 @@ import {
   X,
   XCircle,
 } from "@phosphor-icons/react";
+import aloudAudio from "@/data/aloud-audio.json";
 import {
   dictationDiff,
   emailLength,
@@ -44,7 +45,13 @@ export function Player({ q, disablePlayback, autoPlayAt, audioRef }: PlaybackPro
   const play = useCallback(() => {
     window.clearTimeout(playTimer.current);
     setError(false);
-    audio.current?.play().catch(() => setError(true));
+    const element = audio.current;
+    if (!element) return;
+    if (element.error) element.load();
+    element.play().catch((error) => {
+      // Pausing while the browser is buffering cancels the pending play request.
+      if (error.name !== "AbortError") setError(true);
+    });
   }, [audio]);
   useEffect(() => {
     if (autoPlayAt === undefined) return;
@@ -434,6 +441,11 @@ export function Feedback({ q, value, verdict }: { q: Question; value: string[]; 
                     ? "Correct answers"
                     : "Correct answer"}
             </small>
+            {q.kind === "aloud" && Object.hasOwn(aloudAudio, q.id) && (
+              <div role="group" aria-label={`Sample reading for ${q.title}`}>
+                <Player q={q} />
+              </div>
+            )}
             <p className="answer">{display(q.answers)}</p>
           </div>
         </>

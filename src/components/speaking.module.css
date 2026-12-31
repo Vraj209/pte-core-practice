@@ -7,6 +7,19 @@
   font-size: 0.9rem;
   font-weight: 550;
   color: var(--green-dark);
+  background: white;
+}
+
+.timing[data-reading="true"] {
+  position: sticky;
+  top: 12px;
+  z-index: 1;
+}
+
+@media (max-width: 860px) {
+  .timing[data-reading="true"] {
+    top: 134px;
+  }
 }
 
 .timing > div {
@@ -35,10 +48,35 @@
   box-shadow: inset 0 -3px var(--green);
 }
 
+.timing [data-recording="true"],
 .timing [data-urgent="true"] {
   background: #fceae8;
   color: #973333;
   box-shadow: inset 0 -3px currentColor;
+}
+
+.recordingLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 700;
+}
+
+.recordingLabel [data-recording-dot] {
+  width: 10px;
+  height: 10px;
+  background: #ce252e;
+  border-radius: 50%;
+  animation: recordingPulse 1.4s ease-out infinite;
+}
+
+@keyframes recordingPulse {
+  from {
+    box-shadow: 0 0 0 0 #ce252e66;
+  }
+  to {
+    box-shadow: 0 0 0 7px #ce252e00;
+  }
 }
 
 .controls {
@@ -97,6 +135,78 @@
 
 .report p {
   margin-top: 4px;
+}
+
+.transcriptHeader,
+.wordCounts,
+.wordCounts span {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+}
+
+.transcriptHeader {
+  justify-content: space-between;
+}
+
+.wordCounts {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.wordCounts span {
+  gap: 4px;
+}
+
+.wordCounts svg {
+  font-size: 1rem;
+}
+
+.transcript {
+  line-height: 1.8;
+  font-weight: 500;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.transcript mark {
+  background: #fae7e4;
+  border-radius: 3px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.pause {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  gap: 4px;
+  margin-right: 0.35em;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #fbf1d7;
+  color: #805711;
+  font-size: 0.8rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.pause[data-pause="long"] {
+  background: #f1eefa;
+  color: #655798;
+}
+
+.missing {
+  margin-top: 8px;
+}
+
+.missing summary {
+  color: var(--muted);
+  font-size: 0.88rem;
 }
 
 .traits,

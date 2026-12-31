@@ -10,9 +10,9 @@ To use the same address as the local preview, run `npm run build` followed by `n
 
 ## Speaking practice
 
-Open **Speaking** and choose a question type. When you press **Next**, the next prompt plays automatically after two seconds if it has audio. This preview leaves the microphone and timers off.
+Open **Speaking** and choose a question type. In **Read aloud**, start the first passage with **Record response**. **Next** starts prep for each unchecked passage automatically once the browser grants microphone access. **Timer only** keeps the microphone off for subsequent passages in that session until you choose **Record response**. Returning with **Back**, the question list or a reload leaves the microphone off.
 
-Select **Record response** and allow microphone access on localhost or HTTPS, or use **Timer only** to practise without a microphone. Either choice cancels any pending preview and plays the prompt from the beginning. The prep clock starts after playback. When prep ends, a short tone signals the start of your answer. Tasks without prep start the answer clock immediately after playback, with no tone.
+Microphone access requires localhost or HTTPS. In tasks with an audio prompt, **Next** plays a preview after two seconds with the microphone and timers off. **Record response** and **Timer only** cancel any pending preview and play the prompt from the beginning. The prep clock starts after playback. When prep ends, a short tone signals the start of your answer. Tasks without prep start the answer clock immediately after playback, with no tone.
 
 | Speaking task | Prep | Answer |
 | --- | --- | --- |
@@ -24,9 +24,13 @@ Select **Record response** and allow microphone access on localhost or HTTPS, or
 
 These timings follow [Pearson’s PTE Core speaking format](https://www.pearsonpte.com/pte-core/test-format/speaking-writing/). Pearson varies Read Aloud by passage length. For practice, passages up to 50 words use 30 seconds for each phase and longer passages use 40 seconds. This cutoff is an estimate based on the [sample tasks on pages 4–5](https://englisheducators.ca/wp-content/uploads/2025/08/PTE-Core-Offline-Practice-Test-Speaking-Writing.pdf#page=4).
 
-Only the answer is recorded. You can skip prep or stop early. At the answer limit, recording stops automatically. Listen back and record again if needed. An unchecked recording disappears when you leave the question. **Show sample** works without an upload. The server accepts up to 4 MB per recording.
+Only the answer is recorded. A pulsing red dot shows when recording is active. In Read Aloud, **Stop recording** and the answer time limit both start the AI check automatically. Use **Cancel** during prep or **Discard recording** while speaking to stop without uploading. If the check fails, retry the same recording or record again. For other speaking tasks, listen back and choose **Check with AI** when ready. An unchecked recording disappears when you leave the question. **Show sample** works without an upload. The server accepts up to 4 MB per recording.
 
-**Check with AI** sends the recording and the exercise context to OpenAI using `gpt-6.3-astra` with `store: false`. Each check can incur an API charge. On success, the app saves the original audio in a private bucket and locks the answer. The transcript, feedback and recording ID stay with the draft and completed attempt. The 0–5 ratings for content, pronunciation and fluency are coaching estimates and do not affect graded accuracy. Short answers skip fluency. In **History**, open the attempt to load the recording or delete the audio while keeping the transcript and feedback.
+The transcript shows correct words in green and underlines mistakes in red. Read Aloud and Repeat Sentence also list missing words. For new checks, the browser measures quiet gaps between spoken phrases and the AI places them in the transcript. **Extra pause** starts at 0.8 seconds and **Long pause** at 2 seconds. These are practice reminders. Silence before and after the answer is ignored. Background noise or unsupported audio formats can prevent a pause from appearing.
+
+Each AI check sends the recording and exercise context to OpenAI using `gpt-6.3-astra` with `store: false` and can incur an API charge. On success, the app saves the original audio in a private bucket and locks the answer. The transcript, feedback and recording ID stay with the draft and completed attempt. In **History**, open an attempt to load the recording or delete the audio while keeping the transcript and feedback.
+
+**History → Speaking scores** ranks questions by their average AI rating across all checked recordings, including the current draft. Each recording contributes the mean of its 0–5 ratings for content, pronunciation and fluency. Short answers skip fluency. These practice estimates stay separate from graded accuracy. Use **Practise** to retry a question or **Practise lowest 3** to work on the three lowest averages when at least three questions are below 5.
 
 Set `OPENAI_API_KEY` or `OPEN_AI_API_KEY` and the five storage settings in `.env.local` using `.env.example`. Use a private [Neon Object Storage](https://neon.com/object-storage) bucket or another S3-compatible service with a path-style endpoint. Use the endpoint without the bucket name, its signing region and a server-only credential with storage read and write access. Restart the server. The app stores audio under `speaking/v1/`, scoped to the verified owner and question. There is no database migration for audio.
 
@@ -97,19 +101,21 @@ The bundled banks contain 231 listening, 299 reading, 372 speaking and 51 writin
 
 Writing includes the 14 emails from `Emails-vraj.pdf` and all 37 Summarize Written Text passages from [Australian Academy’s Important Questions](https://ptecore.australianacademy.in/student/important-questions). The app keeps the Academy’s numbering, including repeated passages, and provides its own sample summaries and tips. The previous 18 Read Aloud adaptations remain available in saved drafts, bookmarks and history. They do not count toward current practice progress.
 
-The 231 Listening clips and 227 Speaking prompts use ElevenLabs Flash v2.5 with Elara and Lawrence. Speaking includes 151 Repeat Sentence, 48 Answer a Short Question and 28 Respond to a Situation prompts. Practice and review play the files in `public/audio` without contacting ElevenLabs or spending credits. The review shows source references, including adapted audio where a full script was missing. The JSON banks under `src/data` and assets under `public` are sufficient to run the site. Source PDFs and intermediate files are not served by Next.js.
+The 231 Listening clips and 227 Speaking prompts use ElevenLabs Flash v2.5 with Elara and Lawrence. Speaking includes 151 Repeat Sentence, 48 Answer a Short Question and 28 Respond to a Situation prompts. Read Aloud also has sample recordings for 114 of 129 questions. Students can play them under **Sample response** after choosing **Show sample**, receiving speaking feedback or opening answer review. The other passages keep their written samples. The readings never play during timed practice.
+
+Practice and review play the files in `public/audio` without contacting ElevenLabs or spending credits. The review shows source references, including adapted audio where a full script was missing. The JSON banks under `src/data` and assets under `public` are sufficient to run the site. Source PDFs and intermediate files are not served by Next.js.
 
 The optional question bank scripts use the original local `.work` source files. The two Python reading importers accept a folder of numbered solved PDFs. On Windows, `./scripts/audio.ps1` uses Microsoft Zira to generate missing MP3s locally. Using `-Overwrite` replaces the ElevenLabs recordings in the selected banks.
 
 ### Regenerate Listening or Speaking audio
 
-Run `node scripts/elevenlabs.mjs --bank speaking` to count cached recordings and estimate the remaining credits offline. Use `--bank listening` for Listening, the default. Generation uses only the question’s `audio` field, including the intentional cutoffs in Select missing word. Identical prompts within a bank share a recording. Each question keeps its own MP3 filename.
+Run `node scripts/elevenlabs.mjs --bank aloud` to count available Read Aloud recordings and estimate the remaining credits offline. The script uses the exact passage and checks that it matches the written sample. Use `--bank speaking` for Speaking prompts or `--bank listening` for Listening (the default). Those banks use the question’s `audio` field, including the intentional cutoffs in Select missing word. Identical texts within a bank share a recording. Each question keeps its own MP3 filename.
 
 1. Set `ELEVENLABS_API_KEY` in `.env.local` or `.env` with Text to Speech and User Read permissions.
-2. Run `node scripts/elevenlabs.mjs --bank speaking --generate 100 --limit 1` to generate one pending clip with a budget of 100 credits. Adjust the budget and omit `--limit 1` for a batch. The script checks the subscription balance and processes the shortest scripts first.
-3. Listen to the new files under `.work/elevenlabs`. Run `node scripts/elevenlabs.mjs --bank speaking --install` to copy matching clips to `public/audio` and back up the original files under `.work/elevenlabs/originals`.
+2. Run `node scripts/elevenlabs.mjs --bank aloud --generate 250 --limit 1` to generate one pending clip with a budget of 250 credits. Adjust the budget and omit `--limit 1` for a batch. The script checks the subscription balance. It prioritizes repeated Read Aloud passages, then shorter texts.
+3. Listen to the new files under `.work/elevenlabs`. Run `node scripts/elevenlabs.mjs --bank aloud --install` to copy matching clips to `public/audio`, back up originals under `.work/elevenlabs/originals` and update `src/data/aloud-audio.json`. Include the updated index with the MP3s when building the app.
 
-Keep the local `.work/elevenlabs` cache when resuming. A fresh checkout has the playable files but no generation cache, so running generation there can spend credits again.
+Read Aloud can reuse installed files on a fresh checkout when the text and voice settings still match the index. Keep the local `.work/elevenlabs` cache for uninstalled clips and for the Listening and Speaking prompt banks to avoid paying for them again.
 
 ## Verification
 

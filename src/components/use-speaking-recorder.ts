@@ -1,9 +1,11 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { MAX_SPEAKING_BYTES, type SpeakingTiming } from "@/lib/speaking-limits";
 
+export type RecordingMode = "record" | "timer";
+
 type Options = {
   locked: boolean;
-  onReady: () => void;
+  onReady: (audio: Blob) => void;
   timing: SpeakingTiming;
   prompt: React.RefObject<HTMLAudioElement | null>;
 };
@@ -57,7 +59,7 @@ export function useSpeakingRecorder({ locked, onReady, prompt, timing }: Options
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<{ audio: Blob; url: string }>();
   const active = useRef<Capture | null>(null);
-  const ready = useRef<(() => void) | null>(null);
+  const ready = useRef<Options["onReady"] | null>(null);
 
   const cancel = useCallback(() => {
     const capture = active.current;
@@ -93,7 +95,7 @@ export function useSpeakingRecorder({ locked, onReady, prompt, timing }: Options
     release(capture);
   }
 
-  async function start(mode: "record" | "timer") {
+  async function start(mode: RecordingMode) {
     if (!ready.current || active.current) return;
     const capture: Capture = { listeners: new AbortController() };
     active.current = capture;
@@ -193,12 +195,14 @@ export function useSpeakingRecorder({ locked, onReady, prompt, timing }: Options
       recorder.onerror = () => fail("Recording failed. Check your microphone and try again.");
       recorder.onstop = () => {
         if (active.current !== capture) return;
+        if (!capture.stopping)
+          return fail("Recording stopped unexpectedly. Check your microphone and try again.");
         if (!bytes) return fail("No audio was captured. Please record again.");
         cancel();
         const audio = new Blob(chunks, { type: mimeType.split(";")[0] });
         setPreview({ audio, url: URL.createObjectURL(audio) });
         setPhase(capture.expired ? "finished" : "idle");
-        ready.current?.();
+        ready.current?.(audio);
       };
       begin();
     } catch (error) {
@@ -221,6 +225,10 @@ export function useSpeakingRecorder({ locked, onReady, prompt, timing }: Options
     url: preview?.url,
     start,
     stop: () => stop(),
+    discard: () => {
+      cancel();
+      setPhase("idle");
+    },
     skipPrep: () => active.current?.skipPrep?.(),
   };
 }

@@ -193,6 +193,10 @@ export function sessionProgress({
 export function dictationDiff(answer: string, response: string) {
   const expected = normalize(answer).split(" ").filter(Boolean);
   const input = normalize(response).split(" ").filter(Boolean).slice(0, 500);
+  return alignWords(expected, input);
+}
+
+export function alignWords(expected: string[], input: string[]) {
   const lcs = Array.from({ length: expected.length + 1 }, () => new Uint16Array(input.length + 1));
   for (let i = expected.length - 1; i >= 0; i--) {
     for (let j = input.length - 1; j >= 0; j--) {

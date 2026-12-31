@@ -49,6 +49,7 @@ export function PracticeApp({ user, questions }: { user: User; questions: Questi
   const [writes, setWrites] = useState(0);
   const timer = useRef<number | undefined>(undefined);
   const visibleDraft = route === "session" ? null : draft;
+  const speakingHistory = route === "history/speaking";
   const insights = useMemo(
     () => buildInsights(progress.attempts, visibleDraft),
     [progress.attempts, visibleDraft],
@@ -60,6 +61,13 @@ export function PracticeApp({ user, questions }: { user: User; questions: Questi
     setDraft(storage.currentDraft());
     setReady(true);
   }, [storage]);
+
+  useEffect(() => {
+    if (!ready || !speakingHistory) return;
+    const heading = document.getElementById("speaking-scores");
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: "start" });
+  }, [ready, speakingHistory]);
 
   useEffect(() => {
     if (progress.mode !== "offline") return;
@@ -245,7 +253,12 @@ export function PracticeApp({ user, questions }: { user: User; questions: Questi
     );
   return (
     <>
-      <Header route={route} attempts={progress.attempts} name={user.name} edit={() => setProfile(true)} />
+      <Header
+        route={speakingHistory ? "history" : route}
+        attempts={progress.attempts}
+        name={user.name}
+        edit={() => setProfile(true)}
+      />
       <main className="wrap site-main">
         {ready && offerImport && (
           <div className="import-guest">
@@ -270,8 +283,8 @@ export function PracticeApp({ user, questions }: { user: User; questions: Questi
           <p role="status" className="muted">
             Loading your progress…
           </p>
-        ) : route === "history" ? (
-          <History attempts={progress.attempts} insights={insights} start={start} />
+        ) : route === "history" || speakingHistory ? (
+          <History attempts={progress.attempts} draft={visibleDraft} insights={insights} start={start} />
         ) : route === "saved" ? (
           <Saved {...save} start={start} />
         ) : route.startsWith("review/") ? (

@@ -21,6 +21,7 @@ import { Brand, Modal, Save, type BookmarkProps } from "./common";
 import { Exercise, Feedback } from "./exercise";
 import { EmailReport, SummaryReport } from "./email-report";
 import { SpeakingRecorder, SpeakingReport } from "./speaking";
+import type { RecordingMode } from "./use-speaking-recorder";
 import { TestProgress } from "./test-progress";
 
 type TestProps = BookmarkProps & {
@@ -57,7 +58,10 @@ export function Test({ draft, update, finish, accountId, ...save }: TestProps) {
   const { position, ids, responses, checked, editing } = draft;
   const q = index.get(ids[position])!;
   const [seconds, setSeconds] = useState(draft.seconds);
-  const [autoPlayAt, setAutoPlayAt] = useState<number>();
+  // Only Next can start audio or prep, and only for the question it navigated to.
+  const [advance, setAdvance] = useState<{ id: string; playAt: number }>();
+  const fromNext = advance?.id === q.id;
+  const [readingMode, setReadingMode] = useState<RecordingMode>("record");
   const [confirmFinish, setConfirmFinish] = useState(false);
   const [checking, setChecking] = useState(false);
   const [checkError, setCheckError] = useState("");
@@ -75,6 +79,8 @@ export function Test({ draft, update, finish, accountId, ...save }: TestProps) {
   const timeLeft = useWritingCountdown(writingLimit(q), deadline);
   const expired = timeLeft === 0;
   const last = position === total - 1;
+  const nextReading =
+    !last && index.get(ids[position + 1])?.kind === "aloud" && !checked.includes(ids[position + 1]);
   const progress = useMemo(
     () => sessionProgress({ ids, responses, checked, editing }),
     [ids, responses, checked, editing],
@@ -84,7 +90,7 @@ export function Test({ draft, update, finish, accountId, ...save }: TestProps) {
   const speakingPrompt = useRef<HTMLAudioElement>(null);
   const handleSpeakingBusy = useCallback((busy: boolean) => {
     // Timed practice and recording play the prompt themselves.
-    if (busy) setAutoPlayAt(undefined);
+    if (busy) setAdvance(undefined);
     setChecking(busy);
   }, []);
   useEffect(() => {
@@ -98,20 +104,20 @@ export function Test({ draft, update, finish, accountId, ...save }: TestProps) {
     if (timed !== draft || seconds > draft.seconds + 4) update({ ...timed, seconds });
   }, [seconds, update, draft]);
 
-  function move(position: number, playAt?: number) {
+  function move(position: number, viaNext = false) {
     if (checking) return;
-    setAutoPlayAt(playAt);
+    setAdvance(viaNext ? { id: ids[position], playAt: Date.now() + 2000 } : undefined);
     setCheckError("");
     update({ ...draft, position, seconds, editing: undefined });
     setConfirmFinish(false);
     window.scrollTo(0, 0);
   }
   function askToFinish() {
-    setAutoPlayAt(undefined);
+    setAdvance(undefined);
     setConfirmFinish(true);
   }
   function next() {
-    if (!last) return move(position + 1, Date.now() + 2000);
+    if (!last) return move(position + 1, true);
     if (blanks.length) askToFinish();
     else submit();
   }
@@ -195,8 +201,11 @@ export function Test({ draft, update, finish, accountId, ...save }: TestProps) {
       ...(speech && {
         speakingResults: { ...draft.speakingResults, [q.id]: speech },
       }),
-      responses:
-        q.skill === "speaking" && !answers.length ? { ...responses, [q.id]: ["Reviewed sample"] } : responses,
+      responses: speech
+        ? { ...responses, [q.id]: ["Practised aloud"] }
+        : q.skill === "speaking" && !answers.length
+          ? { ...responses, [q.id]: ["Reviewed sample"] }
+          : responses,
     });
     requestAnimationFrame(() => {
       const firstMiss = question.current?.querySelector('.blank-result:not([data-state="correct"])');
@@ -211,6 +220,19 @@ export function Test({ draft, update, finish, accountId, ...save }: TestProps) {
       });
     });
   }
+  const exercise = (
+    <Exercise
+      q={q}
+      audioRef={q.skill === "speaking" ? speakingPrompt : undefined}
+      autoPlayAt={
+        fromNext && (q.skill === "listening" || q.skill === "speaking") ? advance.playAt : undefined
+      }
+      disablePlayback={checking && q.skill === "speaking"}
+      locked={locked || expired || checking}
+      value={answers}
+      change={change}
+    />
+  );
   return (
     <>
       <header className="top">
@@ -268,30 +290,34 @@ export function Test({ draft, update, finish, accountId, ...save }: TestProps) {
                 {q.title} · {q.category ?? "Section " + q.section} · Question {q.number}
               </p>
             )}
-            <Exercise
-              q={q}
-              audioRef={q.skill === "speaking" ? speakingPrompt : undefined}
-              autoPlayAt={q.skill === "listening" || q.skill === "speaking" ? autoPlayAt : undefined}
-              disablePlayback={checking && q.skill === "speaking"}
-              locked={locked || expired || checking}
-              value={answers}
-              change={change}
-            />
-            {q.skill === "speaking" &&
-              (speakingResult ? (
-                <SpeakingReport q={q} accountId={accountId} result={speakingResult} />
-              ) : (
-                <SpeakingRecorder
-                  q={q}
-                  prompt={speakingPrompt}
-                  accountId={accountId}
-                  locked={locked}
-                  practised={!!answers[0]}
-                  onPractise={(done) => change(done ? ["Practised aloud"] : [])}
-                  onBusy={handleSpeakingBusy}
-                  onChecked={(speech) => lockAnswer({ speech })}
-                />
-              ))}
+            {q.skill === "speaking" && !speakingResult ? (
+              <SpeakingRecorder
+                q={q}
+                prompt={speakingPrompt}
+                accountId={accountId}
+                locked={locked}
+                autoStart={q.kind === "aloud" && !locked && fromNext ? readingMode : undefined}
+                onReadingMode={setReadingMode}
+                practised={!!answers[0]}
+                onPractise={(done) => change(done ? ["Practised aloud"] : [])}
+                onBusy={handleSpeakingBusy}
+                onChecked={(speech) => lockAnswer({ speech })}
+              >
+                {exercise}
+              </SpeakingRecorder>
+            ) : (
+              <>
+                {exercise}
+                {speakingResult && (
+                  <>
+                    <SpeakingReport q={q} accountId={accountId} result={speakingResult} />
+                    <a className="action-text" href="#history/speaking">
+                      View speaking scores in History
+                    </a>
+                  </>
+                )}
+              </>
+            )}
             {expired && !checking && (
               <p role="status" className="writing-expired">
                 Time’s up.{" "}
@@ -348,6 +374,13 @@ export function Test({ draft, update, finish, accountId, ...save }: TestProps) {
               ) : (
                 <Feedback q={q} value={answers} />
               ))}
+            {nextReading && !checking && (
+              <p id="next-reading" className="score-hint">
+                {readingMode === "timer"
+                  ? "Next starts prep in timer-only mode. Your microphone stays off."
+                  : "Next starts prep. Recording and the AI check follow automatically."}
+              </p>
+            )}
             <div className="test-actions">
               <button
                 className="secondary"
@@ -374,7 +407,12 @@ export function Test({ draft, update, finish, accountId, ...save }: TestProps) {
                         : "Show sample"}
                 </button>
               )}
-              <button className="primary" disabled={checking} onClick={next}>
+              <button
+                className="primary"
+                disabled={checking}
+                onClick={next}
+                aria-describedby={nextReading && !checking ? "next-reading" : undefined}
+              >
                 {last ? "Finish test" : "Next"}
                 {last ? <Check /> : <ArrowRight />}
               </button>

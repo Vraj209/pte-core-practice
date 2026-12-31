@@ -16,8 +16,15 @@ const { values } = parseArgs({
     limit: { type: "string" },
   },
 });
-if (!["listening", "speaking"].includes(values.bank)) throw new Error("Expected --bank listening or speaking.");
-const bank = JSON.parse(readFileSync(join(root, "src", "data", values.bank + ".json"), "utf8"));
+if (!["listening", "speaking", "aloud"].includes(values.bank)) {
+  throw new Error("Expected --bank listening, speaking or aloud.");
+}
+const samples = values.bank === "aloud";
+const source = samples ? "speaking" : values.bank;
+const bank = JSON.parse(readFileSync(join(root, "src", "data", source + ".json"), "utf8"));
+const manifest = join(root, "src", "data", "aloud-audio.json");
+const installed = samples && existsSync(manifest) ? JSON.parse(readFileSync(manifest, "utf8")) : {};
+const audioPath = (id) => join(root, "public", "audio", id + ".mp3");
 const budget = Number(values.generate ?? 0);
 const limit = Number(values.limit ?? bank.length);
 if (values.generate !== undefined && (!Number.isSafeInteger(budget) || budget < 1 || values.install)) {
@@ -30,7 +37,14 @@ const format = "mp3_44100_128";
 const voices = ["WQP7cQUF5aAS6Axh5yaa", "ktkP7Nsj67dw2zcplQYt"]; // Elara and Lawrence
 // Identical prompts share a generation, but the player expects a file for each question ID.
 const prompts = new Map();
-for (const { id, audio } of bank) {
+for (const question of bank) {
+  const { id, kind, passage, answers } = question;
+  if (samples && kind !== "aloud") continue;
+  // A Read Aloud sample is revealed after practice. It must never become a timed prompt.
+  if (samples && (!passage || answers.length !== 1 || answers[0] !== passage)) {
+    throw new Error("Sample must match the passage for " + id);
+  }
+  const audio = samples ? passage : question.audio;
   if (!audio) continue;
   if (!/^[a-z0-9_-]+$/.test(id) || !audio.trim()) throw new Error("Invalid clip " + id);
   if (!prompts.has(audio)) prompts.set(audio, []);
@@ -46,8 +60,10 @@ const clips = Array.from(prompts, ([audio, ids], i) => {
     voice_settings: { stability: 0.65, similarity_boost: 0.75, speed: 0.97 },
   });
   const hash = createHash("sha256").update(voice + format + body).digest("hex").slice(0, 16);
-  const file = join(cache, `${id}-${hash}.mp3`);
-  return { id, ids, voice, body, file, length: audio.length, credits: Math.ceil(audio.length / 2) };
+  const cached = join(cache, `${id}-${hash}.mp3`);
+  // A checkout can resume a partial Read Aloud batch without spending credits twice.
+  const file = installed[id] === hash && !existsSync(cached) ? audioPath(id) : cached;
+  return { id, ids, voice, body, file, hash, length: audio.length, credits: Math.ceil(audio.length / 2) };
 });
 
 function checkMP3(data, id) {
@@ -67,18 +83,22 @@ const cost = pending.reduce((sum, clip) => sum + clip.credits, 0);
 console.log(`${ready.length}/${clips.length} cached. ${pending.length} remaining, estimated ${cost} credits.`);
 
 function install(id, file) {
-  const target = join(root, "public", "audio", id + ".mp3");
+  const target = audioPath(id);
   const backup = join(originals, id + ".mp3");
+  if (file === target || (existsSync(target) && readFileSync(file).equals(readFileSync(target)))) return;
   if (existsSync(target) && !existsSync(backup)) copyFileSync(target, backup);
-  if (existsSync(target) && readFileSync(file).equals(readFileSync(target))) return;
   copyFileSync(file, target + ".tmp");
   renameSync(target + ".tmp", target);
 }
 
 if (values.install && ready.length) {
   mkdirSync(originals, { recursive: true });
-  const targets = ready.flatMap(({ ids, file }) => ids.map((id) => ({ id, file })));
+  const targets = ready.flatMap(({ ids, file, hash }) => ids.map((id) => ({ id, file, hash })));
   for (const { id, file } of targets) install(id, file);
+  if (samples) {
+    const entries = Object.fromEntries(targets.map(({ id, hash }) => [id, hash]));
+    writeFileSync(manifest, JSON.stringify(entries, null, 2) + "\n");
+  }
   console.log(`Installed ${targets.length} ${values.bank} clips. Original recordings are in ${originals}.`);
 }
 
@@ -105,8 +125,8 @@ if (budget && pending.length) {
     if (![character_limit, character_count].every(Number.isFinite)) throw new Error("Unknown credit balance.");
     return Math.max(0, character_limit - character_count);
   }
-  // Shortest first maximizes the number of complete clips within the available credits.
-  pending.sort((a, b) => a.length - b.length);
+  // Cover repeated passages first, then fit as many single questions as possible.
+  pending.sort((a, b) => (samples && b.ids.length - a.ids.length) || a.length - b.length);
   mkdirSync(cache, { recursive: true });
   let remaining = Math.min(budget, await balance());
   async function generate({ id, voice, file, body, credits }) {

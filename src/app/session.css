@@ -550,6 +550,9 @@ textarea {
   color: var(--muted);
   font-size: 0.69rem;
 }
+.feedback .player {
+  margin-block: 10px;
+}
 .feedback p {
   margin-top: 4px;
   line-height: 1.65;
@@ -817,6 +820,23 @@ details summary {
   .summary .secondary {
     padding: 0 16px;
     font-size: 0.85rem;
+  }
+}
+@media (max-width: 440px) {
+  .feedback .player {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .feedback .player .icon-btn {
+    grid-area: 1 / 2;
+    width: 35px;
+  }
+  .feedback .player [role="combobox"] {
+    grid-area: 1 / 3;
+  }
+  .feedback .player input[type="range"] {
+    width: 100%;
+    margin: 0;
   }
 }
 @media (max-height: 480px) {

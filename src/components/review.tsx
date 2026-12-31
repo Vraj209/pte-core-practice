@@ -18,7 +18,9 @@ import {
   time,
   types,
   type Question,
+  type Session,
 } from "@/lib/practice";
+import { speakingFocus } from "@/lib/speaking-focus";
 import type { Attempt } from "@/lib/storage";
 import { Back, Save, SkillIcon, type BookmarkProps, type Start } from "./common";
 import { Dropdown } from "./dropdown";
@@ -26,6 +28,7 @@ import { CheckedBlanks, Feedback, Player } from "./exercise";
 import { EmailReport, SummaryReport } from "./email-report";
 import { summaryMax, summaryTotal } from "@/lib/summary-score";
 import { SpeakingReport } from "./speaking";
+import { SpeakingFocus } from "./speaking-focus";
 import { emailTotal } from "@/lib/email-score";
 import { StudyInsights } from "./dashboard";
 import type { Insights } from "@/lib/insights";
@@ -75,14 +78,17 @@ function Empty({ saved = false }: { saved?: boolean }) {
 
 export function History({
   attempts,
+  draft,
   start,
   insights,
 }: {
   attempts: Attempt[];
+  draft: Session | null;
   start: Start;
   insights: Insights;
 }) {
   const wrong = [...insights.wrongIds].map((id) => index.get(id)!);
+  const speaking = speakingFocus(attempts, draft);
   const points = attempts.map(score);
   const total = points.reduce((sum, a) => sum + a.total, 0);
   const right = points.reduce((sum, a) => sum + a.right, 0);
@@ -97,9 +103,14 @@ export function History({
         )}
       </div>
       <StudyInsights insights={insights} />
-      {!attempts.length ? (
-        <Empty />
-      ) : (
+      {!!speaking.length && <SpeakingFocus scores={speaking} start={start} />}
+      {draft?.checked.some((id) => draft.speakingResults?.[id]) && (
+        <a className="secondary" href="#session">
+          Resume test <ArrowRight />
+        </a>
+      )}
+      {!attempts.length && !speaking.length && <Empty />}
+      {!!attempts.length && (
         <>
           <div className="stats">
             <span>

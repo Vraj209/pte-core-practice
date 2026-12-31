@@ -121,6 +121,25 @@ test("checked recordings are private to the verified account and the question", 
   assert.equal((await request("GET", { recordingId })).status, 404);
 });
 
+test("a gap measured during recording is located in the returned repeat sentence", async (t) => {
+  const { ai } = fixture(t);
+  const gap = { startMs: 850, durationMs: 1040 };
+  ai.mock.mockImplementationOnce(async () => {
+    const transcript = [
+      { text: "We will", mistake: false, pauseBefore: 0 },
+      { text: "change the classroom.", mistake: false, pauseBefore: 1 },
+    ];
+    const text = JSON.stringify({ report: { ...report, transcript } });
+    return Response.json({
+      status: "completed",
+      output: [{ type: "message", content: [{ type: "output_text", text }] }],
+    });
+  });
+  const response = await request("POST", { headers: { "x-speaking-pauses": JSON.stringify([gap]) } });
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).report, { ...report, pauses: [{ before: 8, ...gap }] });
+});
+
 test("an old guest cookie cannot access recordings, even on loopback", async (t) => {
   const { state, ai, s3 } = fixture(t);
   state.user = "";
@@ -142,6 +161,13 @@ test("an old guest cookie cannot access recordings, even on loopback", async (t)
 
 test("invalid requests are rejected before calling AI or storage", async (t) => {
   const { ai, s3, state } = fixture(t);
+  for (const header of [
+    "invalid",
+    '[{"startMs":150,"durationMs":100}]',
+    '[{"startMs":20000,"durationMs":35000}]',
+  ]) {
+    assert.equal((await request("POST", { headers: { "x-speaking-pauses": header } })).status, 400);
+  }
   assert.equal((await request("POST", { account: "bob" })).status, 401);
   assert.equal((await request("POST", { headers: { origin: "https://other.example" } })).status, 403);
   assert.equal((await request("POST", { question: "wfd-1" })).status, 400);

@@ -61,6 +61,7 @@ test("signed-out requests cannot read progress or practice media", async ({ requ
   for (const url of [
     "/api/progress",
     "/audio/wfd-1.mp3",
+    "/audio/aloud-1.mp3",
     "/figures/di01.webp",
     "/_next/image?url=%2Ffigures%2Fdi01.webp&w=640&q=75",
   ]) {

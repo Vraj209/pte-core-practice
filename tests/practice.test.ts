@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
+import aloudAudio from "../src/data/aloud-audio.json";
 import {
   bank,
   bySkill,
@@ -44,6 +45,22 @@ test("all practice items have answers, working media references and grading rule
         q.answers.every((a) => q.options!.includes(a)),
         q.id,
       );
+  }
+});
+
+test("Read Aloud recordings match the installed samples and stay separate from timed prompts", () => {
+  const files = readdirSync("public/audio").filter((name) => name.startsWith("aloud-"));
+  const samples = Object.keys(aloudAudio).map((id) => id + ".mp3");
+  assert.deepEqual(files.sort(), samples.sort());
+  const passages = new Map<string, string>();
+  for (const [id, hash] of Object.entries(aloudAudio)) {
+    const q = index.get(id)!;
+    assert.equal(q.kind, "aloud", id);
+    assert.equal(q.audio, undefined, id);
+    assert.deepEqual(q.answers, [q.passage], id);
+    assert.ok(statSync("public/audio/" + id + ".mp3").size > 1024, id);
+    if (passages.has(hash)) assert.equal(q.passage, passages.get(hash), id);
+    passages.set(hash, q.passage!);
   }
 });
 
