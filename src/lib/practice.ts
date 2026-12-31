@@ -2,13 +2,6 @@ import type { Attempt } from "./storage";
 import type { EmailResult } from "./email-score";
 import type { SummaryResult } from "./summary-score";
 import type { SpeakingResult } from "./speaking-report";
-import listening from "@/data/listening.json";
-import blanks from "@/data/reading-blanks.json";
-import choices from "@/data/reading-choices.json";
-import speaking from "@/data/speaking.json";
-import writing from "@/data/writing.json";
-import archivedSummaries from "@/data/writing-archive.json";
-import emails from "@/data/writing-emails.json";
 
 export const skillNames = {
   listening: "Listening",
@@ -61,16 +54,21 @@ export type Question = {
   answers: string[];
   explanation?: string;
 };
-export const bank = Object.entries({
-  listening,
-  reading: [...blanks, ...choices],
-  speaking,
-  writing: [...emails, ...writing],
-}).flatMap(([skill, list]) => list.map((q) => ({ ...q, skill }) as Question));
-export const index = new Map(bank.map((q) => [q.id, q]));
-// Old drafts, bookmarks and attempts still refer to the Read Aloud adaptations.
-for (const q of archivedSummaries) {
-  index.set(q.id, { ...q, skill: "writing", kind: "summary" });
+export type QuestionBank = { active: Question[]; archived: Question[] };
+export const bank: Question[] = [];
+export const index = new Map<string, Question>();
+
+export function loadQuestions({ active, archived }: QuestionBank) {
+  if (bank.length) return;
+  bank.push(...active);
+  for (const q of active) index.set(q.id, q);
+  for (const q of archived) index.set(q.id, q);
+}
+
+// Keep the JSON out of public JavaScript. Browsers receive the bank as props
+// from the signed-in page only. Server-side grading can use it immediately.
+if (typeof window === "undefined") {
+  loadQuestions(require("./question-bank").questions);
 }
 
 export const bySkill = (skill: Attempt["skill"]) =>

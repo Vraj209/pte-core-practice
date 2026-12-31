@@ -219,7 +219,7 @@ export function Review({
   attempt: Attempt;
   start: Start;
   syncStatus: string;
-  accountId?: string;
+  accountId: string;
 }) {
   const [errors, setErrors] = useState(false);
   const [page, setPage] = useState(0);

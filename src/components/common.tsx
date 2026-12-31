@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import {
   ArrowLeft,
   BookmarkSimple,
@@ -23,9 +23,9 @@ export const icons = {
 export type Start = (questions: Question[], title: string, mode?: "practice" | "retry") => void;
 export type BookmarkProps = { bookmarks: string[]; toggleBookmark: (q: Question) => void };
 
-export function Brand() {
+export function Wordmark() {
   return (
-    <a href="#practice" className="brand" aria-label="PTE Core practice home">
+    <>
       <span className="mark" aria-hidden>
         <i />
         <i />
@@ -33,6 +33,14 @@ export function Brand() {
         <i />
       </span>
       PTE Core
+    </>
+  );
+}
+
+export function Brand() {
+  return (
+    <a href="#practice" className="brand" aria-label="PTE Core practice home">
+      <Wordmark />
     </a>
   );
 }
@@ -74,7 +82,8 @@ export function Back({ to = "practice", children = "Practice" }: { to?: string; 
 
 export function Modal({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // Close while the dialog is still mounted so the browser restores focus to its trigger.
+  useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
     const prev = document.body.style.overflow;

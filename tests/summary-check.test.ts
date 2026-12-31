@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { POST } from "../src/app/api/summary-check/route";
+import { sessionReader } from "../src/lib/auth-server";
 import { bank, index, wordCount } from "../src/lib/practice";
 import { isSummary, summaryForm, summaryMax, summaryTotal } from "../src/lib/summary-score";
 
@@ -45,7 +46,18 @@ test("summary Form uses the separate written and spoken bands and excludes inval
   }
 });
 
+test("signed-out users cannot check spoken or written summaries", async (t) => {
+  t.mock.method(sessionReader, "currentUser", async () => null);
+  const api = t.mock.method(globalThis, "fetch", async () => {
+    throw Error("Unexpected AI call");
+  });
+  assert.equal((await check("swt-1", words(26))).status, 401);
+  assert.equal((await check("sst-1", "Too short.")).status, 401);
+  assert.equal(api.mock.callCount(), 0);
+});
+
 test("empty, invalid or unrelated requests and zero Form never call OpenAI", async (t) => {
+  t.mock.method(sessionReader, "currentUser", async () => ({ id: "learner" }));
   const api = t.mock.method(globalThis, "fetch", async () => {
     throw Error("Unexpected AI call");
   });
@@ -63,6 +75,7 @@ test("empty, invalid or unrelated requests and zero Form never call OpenAI", asy
 });
 
 test("checks use the task passage or actual audio script, with SST-only spelling and zero gates", async (t) => {
+  t.mock.method(sessionReader, "currentUser", async () => ({ id: "learner" }));
   const env = process.env;
   process.env = { ...env, NODE_ENV: "test", OPENAI_API_KEY: "fixture" };
   t.after(() => {

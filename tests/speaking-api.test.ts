@@ -11,7 +11,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { NextRequest } from "next/server";
 import { DELETE, GET, POST } from "../src/app/api/speaking/route";
-import { sessionCookie, sessionReader } from "../src/lib/auth-server";
+import { sessionReader } from "../src/lib/auth-server";
 import { MAX_SPEAKING_BYTES } from "../src/lib/speaking-limits";
 
 const audio = Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, ...Buffer.from("fixture recording")]);
@@ -121,8 +121,8 @@ test("checked recordings are private to the verified account and the question", 
   assert.equal((await request("GET", { recordingId })).status, 404);
 });
 
-test("guest recordings require loopback opt-in and are scoped to one browser", async (t) => {
-  const { state } = fixture(t);
+test("an old guest cookie cannot access recordings, even on loopback", async (t) => {
+  const { state, ai, s3 } = fixture(t);
   state.user = "";
   const cookie = "pte-practice=" + randomUUID();
   const guest = { site: "http://localhost:3000", account: "guest", headers: { cookie } };
@@ -130,13 +130,14 @@ test("guest recordings require loopback opt-in and are scoped to one browser", a
   process.env.SPEAKING_LOCAL_GUESTS = "true";
   assert.equal((await request("POST", { ...guest, site: "https://practice.example" })).status, 401);
   assert.equal((await request("POST", { ...guest, headers: {} })).status, 401);
-  const { recordingId } = await (await request("POST", guest)).json();
-  assert.equal((await request("GET", { ...guest, recordingId })).status, 200);
-  const other = { ...guest, recordingId, headers: { cookie: "pte-practice=" + randomUUID() } };
-  assert.equal((await request("GET", other)).status, 404);
+  const recordingId = randomUUID();
+  assert.equal((await request("POST", guest)).status, 401);
+  assert.equal((await request("GET", { ...guest, recordingId })).status, 401);
+  assert.equal((await request("DELETE", { ...guest, recordingId })).status, 401);
   state.user = "alice";
-  const headers = { cookie: cookie + "; " + sessionCookie + "=fixture" };
-  assert.equal((await request("GET", { ...guest, recordingId, headers })).status, 401);
+  assert.equal((await request("GET", { ...guest, recordingId })).status, 401);
+  assert.equal(ai.mock.callCount(), 0);
+  assert.equal(s3.mock.callCount(), 0);
 });
 
 test("invalid requests are rejected before calling AI or storage", async (t) => {

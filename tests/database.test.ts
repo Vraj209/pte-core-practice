@@ -41,22 +41,21 @@ async function localDatabase(t: TestContext) {
   return pg;
 }
 
-test("Drizzle migrations and browser-isolated attempts work with local Postgres", async (t) => {
+test("Drizzle migrations and signed-in attempts work with local Postgres", async (t) => {
   const pg = await localDatabase(t);
+  const headers = { "x-practice-account": "learner" };
+  t.mock.method(sessionReader, "currentUser", async () => ({ id: "learner" }));
   const fixture = process.env.DATABASE_URL;
   delete process.env.DATABASE_URL;
-  assert.equal((await (await GET(new NextRequest(url))).json()).mode, "local");
+  assert.equal((await GET(new NextRequest(url, { headers }))).status, 503);
   process.env.DATABASE_URL = fixture;
 
-  const initial = await GET(new NextRequest(url));
-  assert.equal(initial.status, 200);
-  const cookie = initial.headers.get("set-cookie")!.split(";")[0];
-  const get = () => GET(new NextRequest(url, { headers: { cookie } })).then((r) => r.json());
+  const get = () => GET(new NextRequest(url, { headers })).then((r) => r.json());
   const post = (data: object) =>
     POST(
       new NextRequest(url, {
         method: "POST",
-        headers: { cookie, "content-type": "application/json" },
+        headers: { ...headers, "content-type": "application/json" },
         body: JSON.stringify(data),
       }),
     );
@@ -85,7 +84,7 @@ test("Drizzle migrations and browser-isolated attempts work with local Postgres"
       { ...attempt.items[2], correct: null },
     ],
   };
-  assert.deepEqual(await get(), { attempts: [stored], bookmarks: ["wfd-1"], mode: "cloud" });
+  assert.deepEqual(await get(), { attempts: [stored], bookmarks: ["wfd-1"], draft: null, mode: "cloud" });
   const totals = await pg.query(
     "select correct_count, incorrect_count, score_percent from practice_attempts",
   );
@@ -104,11 +103,7 @@ test("Drizzle migrations and browser-isolated attempts work with local Postgres"
   assert.deepEqual((await pg.query("select attempt_id from practice_wrong_answers")).rows, [
     { attempt_id: attempt.id },
   ]);
-  assert.deepEqual(await (await GET(new NextRequest(url))).json(), {
-    attempts: [],
-    bookmarks: [],
-    mode: "cloud",
-  });
+  assert.equal((await GET(new NextRequest(url))).status, 401);
   assert.equal((await post({ remove: ["wfd-1"] })).status, 200);
   assert.deepEqual((await get()).bookmarks, []);
 
@@ -180,10 +175,14 @@ test("verified accounts share progress across browsers and stay isolated from ea
     items: [{ questionId: "wfd-1", response: ["mistake"], correct: true }],
   };
 
-  // A client-supplied account ID cannot grant access on its own.
-  await write(undefined, { save: ["sst-1"] });
+  // Neither an old guest cookie nor a client-supplied ID grants access.
+  const guest = await GET(request());
+  assert.equal(guest.status, 401);
+  assert.equal(guest.headers.get("set-cookie"), null);
+  await write(undefined, { save: ["sst-1"] }, 401);
   await write(undefined, { draft }, 401);
   await write(alice.id, { draft }, 401);
+  await write(alice.id, { attempts: [attempt] }, 401);
   assert.equal((await GET(request(alice.id))).status, 401);
   user = alice;
   assert.equal((await GET(request())).status, 401);
@@ -204,7 +203,8 @@ test("verified accounts share progress across browsers and stay isolated from ea
   await write(bob.id, { save: ["wfd-2"], draft: { ...draft, value: { ...value, title: "Bob" } } });
   assert.equal((await read(bob.id)).draft.value.title, "Bob");
   user = null;
-  assert.deepEqual(await read(), { mode: "cloud", bookmarks: ["sst-1"], attempts: [] });
+  assert.equal((await GET(request())).status, 401);
+  assert.equal((await GET(request(bob.id))).status, 401);
   user = alice;
   assert.deepEqual(await read(alice.id), saved);
 

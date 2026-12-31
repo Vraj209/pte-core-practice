@@ -11,7 +11,6 @@ const emailRubric = { name: "email_assessment", instructions: emailInstructions,
 const reply = (body: object, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const error = (message: string, status: number) => reply({ error: message }, status);
-const loopback = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 // Bound API spending on a single instance of this personal practice app.
 let recent: number[] = [];
@@ -31,6 +30,11 @@ export async function checkWriting(request: Request, task: "email" | "summary") 
     return error("Open the practice site to check an answer.", 403);
 
   if (Number(request.headers.get("content-length")) > 32000) return error("Answer too long.", 413);
+  try {
+    if (!(await sessionReader.currentUser())) return error("Sign in to use AI writing checks.", 401);
+  } catch {
+    return error("We couldn’t verify your session. Please try again.", 503);
+  }
   const data = input.safeParse(await request.json().catch(() => null));
   if (!data.success) return error("Enter a response of up to 5,000 characters.", 400);
   const { questionId, answer } = data.data;
@@ -43,18 +47,6 @@ export async function checkWriting(request: Request, task: "email" | "summary") 
   const source = q.kind === "summary" ? q.passage : q.audio;
   const evidence = isSummary(q) ? { source, answer } : { prompt: q.prompt, points: q.points, answer };
 
-  const local =
-    (process.env.NODE_ENV !== "production" || process.env.PTE_EMAIL_LOCAL_GUESTS === "1") &&
-    loopback.has(url.hostname) &&
-    URL.canParse(origin) &&
-    loopback.has(new URL(origin).hostname);
-  if (!local) {
-    try {
-      if (!(await sessionReader.currentUser())) return error("Sign in to use AI writing checks.", 401);
-    } catch {
-      return error("We couldn’t verify your session. Please try again.", 503);
-    }
-  }
   const key = process.env.OPENAI_API_KEY?.trim() || process.env.OPEN_AI_API_KEY?.trim();
   if (!key) return error("The server needs an OpenAI API key to check this answer.", 503);
   const now = Date.now();

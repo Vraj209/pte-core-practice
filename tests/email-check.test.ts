@@ -47,6 +47,7 @@ test("Form follows PTE Core boundaries, capitalization and punctuation rules", (
 });
 
 test("the email endpoint only accepts same-site answers to PDF emails and skips zero Form", async (t) => {
+  t.mock.method(sessionReader, "currentUser", async () => ({ id: "learner" }));
   const fetch = t.mock.method(globalThis, "fetch", async () => {
     throw Error("unexpected call");
   });
@@ -63,7 +64,7 @@ test("the email endpoint only accepts same-site answers to PDF emails and skips 
   assert.equal(fetch.mock.callCount(), 0);
 });
 
-test("production requires a session, except for explicitly enabled loopback previews", async (t) => {
+test("email checks require a session, including zero Form and loopback requests", async (t) => {
   const env = process.env;
   process.env = {
     ...env,
@@ -78,7 +79,8 @@ test("production requires a session, except for explicitly enabled loopback prev
   t.mock.method(sessionReader, "currentUser", async () => null);
   assert.equal((await request(words(80))).status, 401);
   process.env.PTE_EMAIL_LOCAL_GUESTS = "1";
-  assert.equal((await request(words(80))).status, 503);
+  assert.equal((await request(words(80))).status, 401);
+  assert.equal((await request("Dear parents,")).status, 401);
   const remote = await POST(
     new Request("https://practice.example/api/email-check", {
       method: "POST",
@@ -94,6 +96,7 @@ test("production requires a session, except for explicitly enabled loopback prev
 });
 
 test("the server sends the actual prompt and points to OpenAI, validates feedback and enforces zero Content", async (t) => {
+  t.mock.method(sessionReader, "currentUser", async () => ({ id: "learner" }));
   const env = process.env;
   process.env = { ...env, OPENAI_API_KEY: "", OPEN_AI_API_KEY: "fixture" };
   t.after(() => {

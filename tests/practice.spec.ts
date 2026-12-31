@@ -1,10 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
 
-test.use({
-  channel: "chrome",
-  baseURL: process.env.PRACTICE_URL || "http://127.0.0.1:3000",
-});
-
 async function practiceType(page: Page, kind: string) {
   const type = page.getByRole("button", { name: kind, exact: true });
   await page.locator(".type-row").filter({ has: type }).getByRole("button", { name: "Practice" }).click();
@@ -34,6 +29,10 @@ async function openFirstSavedQuestion(page: Page, skill: string, kind: string) {
 }
 
 test.beforeEach(async ({ page }) => {
+  const signIn = await page.request.post("/api/auth/sign-in/email", {
+    data: { email: "learner@example.test", password: "practice-only" },
+  });
+  await expect(signIn).toBeOK();
   // Never save test data to a linked database.
   await page.route("**/api/progress", (route) => route.fulfill({ json: { mode: "local" } }));
   page.on("pageerror", (error) => {
@@ -443,7 +442,10 @@ test("old Reading links and retakes open only available PDF questions", async ({
         { questionId: "pdf-r05-001", response: ["answer"], correct: true },
       ],
     };
-    localStorage.setItem("pte-core.progress.v1", JSON.stringify({ attempts: [attempt], bookmarks: [] }));
+    localStorage.setItem(
+      "pte-core.progress.v1.browser-test",
+      JSON.stringify({ attempts: [attempt], bookmarks: [] }),
+    );
   });
   await page.goto("/#reading/extra");
   await expect(page.locator(".skill-intro")).toContainText("299 questions · 5 question types");

@@ -1,12 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check } from "@phosphor-icons/react";
 import { Header, Home, SkillPage } from "@/components/dashboard";
-import { Modal, type Start } from "@/components/common";
+import type { Start } from "@/components/common";
 import { History, Review, Saved } from "@/components/review";
 import { Test } from "@/components/session";
-import { completed, index, newId, skills, type Session, type Skill } from "@/lib/practice";
+import {
+  completed,
+  index,
+  loadQuestions,
+  newId,
+  skills,
+  type QuestionBank,
+  type Session,
+  type Skill,
+} from "@/lib/practice";
+import { notifyAccountChange, useAccountSync } from "@/lib/auth-client";
 import { buildInsights } from "@/lib/insights";
 import { assessDraftItem } from "@/lib/attempts";
 import { AccountDialog } from "./account";
@@ -16,23 +25,14 @@ import { createPracticeStore, type Attempt, type Progress, type StorageMode } fr
 const status = {
   local: "Progress is saved in this browser.",
   offline: "Neon sync pending. Keep this browser’s data until the next sync.",
-  cloud: "Progress is backed up to Neon for this browser.",
+  cloud: null,
 };
-const nameKey = "pte-core.name";
-const identityKey = "pte-core.session-change";
 const getRoute = () => location.hash.slice(1) || "practice";
-function store(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    /* Session remains usable in memory. */
-  }
-}
 
 type User = { id: string; name: string; email: string };
-export function PracticeApp({ user, authEnabled }: { user: User | null; authEnabled: boolean }) {
-  const [name, setName] = useState(user?.name || "");
-  const storage = useMemo(() => createPracticeStore(user?.id), [user?.id]);
+export function PracticeApp({ user, questions }: { user: User; questions: QuestionBank }) {
+  useAccountSync();
+  const storage = useMemo(() => createPracticeStore(user.id), [user.id]);
   const [offerImport, setOfferImport] = useState(false);
   const [importing, setImporting] = useState(false);
   const [profile, setProfile] = useState(false);
@@ -70,6 +70,7 @@ export function PracticeApp({ user, authEnabled }: { user: User | null; authEnab
   }, [progress.mode, refreshProgress]);
 
   useEffect(() => {
+    loadQuestions(questions);
     setNow(new Date());
     const navigate = () => {
       setRoute(getRoute());
@@ -80,8 +81,7 @@ export function PracticeApp({ user, authEnabled }: { user: User | null; authEnab
     navigate();
     window.addEventListener("hashchange", navigate);
     try {
-      if (!user) setName(localStorage.getItem(nameKey)?.trim() || "");
-      if (user && !localStorage.getItem("pte-core.imported." + user.id)) {
+      if (!localStorage.getItem("pte-core.imported." + user.id)) {
         const guest = createPracticeStore();
         const previous = guest.cachedProgress();
         setOfferImport(
@@ -94,26 +94,18 @@ export function PracticeApp({ user, authEnabled }: { user: User | null; authEnab
     setDraft(storage.currentDraft());
     setProgress({ ...storage.cachedProgress(), mode: "local" });
     void refreshProgress();
-    const reload = () => location.reload();
-    const changed = (event: StorageEvent) => {
-      if (event.key === identityKey) reload();
-    };
     const focus = () => {
       if (getRoute() !== "session") void refreshProgress();
     };
-    window.addEventListener("storage", changed);
-    window.addEventListener("pte-session-changed", reload);
     window.addEventListener("online", refreshProgress);
     window.addEventListener("focus", focus);
     return () => {
       window.clearTimeout(timer.current);
-      window.removeEventListener("storage", changed);
-      window.removeEventListener("pte-session-changed", reload);
       window.removeEventListener("online", refreshProgress);
       window.removeEventListener("focus", focus);
       window.removeEventListener("hashchange", navigate);
     };
-  }, [refreshProgress, storage, user]);
+  }, [questions, refreshProgress, storage, user.id]);
 
   function update(d: Session) {
     const timerOnly =
@@ -127,9 +119,9 @@ export function PracticeApp({ user, authEnabled }: { user: User | null; authEnab
       draft.summaryResults === d.summaryResults &&
       draft.speakingResults === d.speakingResults &&
       draft.seconds !== d.seconds;
-    if (!timerOnly || !user) storage.editDraft(d);
     setDraft(d);
-    if (user && !timerOnly) {
+    if (!timerOnly) {
+      storage.editDraft(d);
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => void trackSave(storage.flushDraft()), 500);
     }
@@ -142,12 +134,12 @@ export function PracticeApp({ user, authEnabled }: { user: User | null; authEnab
       storage.editDraft(saved);
       setDraft(saved);
     }
-    if (user && timer.current !== undefined) {
+    if (timer.current !== undefined) {
       window.clearTimeout(timer.current);
       timer.current = undefined;
       void trackSave(storage.flushDraft());
     }
-  }, [route, ready, draft, user, storage]);
+  }, [route, ready, draft, storage]);
   function begin(d: Session) {
     update(d);
     setPending(null);
@@ -182,13 +174,7 @@ export function PracticeApp({ user, authEnabled }: { user: User | null; authEnab
       setWrites((n) => n - 1);
     }
   }
-  const storageMessage = writes
-    ? "Saving changes…"
-    : !ready
-      ? "Checking progress…"
-      : user && progress.mode === "cloud"
-        ? "Progress saved to your account."
-        : status[progress.mode];
+  const storageMessage = writes ? "Saving changes…" : !ready ? "Checking progress…" : status[progress.mode];
   const save = {
     bookmarks: progress.bookmarks,
     toggleBookmark: (q: { id: string }) => {
@@ -229,13 +215,11 @@ export function PracticeApp({ user, authEnabled }: { user: User | null; authEnab
     begin(next);
   }
   function accountChanged() {
-    if (user && progress.mode === "cloud") storage.clearAccountCache();
-    store(identityKey, newId());
-    location.replace("#practice");
-    location.reload();
+    if (progress.mode === "cloud") storage.clearAccountCache();
+    history.replaceState(null, "", location.pathname);
+    notifyAccountChange();
   }
   async function resolveImport(copy: boolean) {
-    if (!user) return;
     if (copy) {
       setImporting(true);
       const latest = await storage.importGuest();
@@ -244,28 +228,26 @@ export function PracticeApp({ user, authEnabled }: { user: User | null; authEnab
       setImporting(false);
       if (latest.mode !== "cloud") return;
     }
-    store("pte-core.imported." + user.id, "1");
+    try {
+      localStorage.setItem("pte-core.imported." + user.id, "1");
+    } catch {
+      /* Storage is disabled. */
+    }
     setOfferImport(false);
   }
   const review = progress.attempts.find((a) => "review/" + a.id === route);
   const [skill, source] = route.split("/");
   // Old Reading links, including #reading/extra, now open the full PDF collection.
   const material = skill === "writing" && (source === "pdf" || source === "extra") ? source : "all";
-  if (route === "session" && draft && (!user || ready))
+  if (route === "session" && draft && ready)
     return (
-      <Test key={draft.id} {...save} accountId={user?.id} draft={draft} update={update} finish={finish} />
+      <Test key={draft.id} {...save} accountId={user.id} draft={draft} update={update} finish={finish} />
     );
   return (
     <>
-      <Header
-        route={route}
-        attempts={progress.attempts}
-        name={name}
-        showSignIn={authEnabled && !user}
-        edit={() => setProfile(true)}
-      />
+      <Header route={route} attempts={progress.attempts} name={user.name} edit={() => setProfile(true)} />
       <main className="wrap site-main">
-        {user && ready && offerImport && (
+        {ready && offerImport && (
           <div className="import-guest">
             <div>
               <strong>Bring your guest practice into this account?</strong>
@@ -273,7 +255,7 @@ export function PracticeApp({ user, authEnabled }: { user: User | null; authEnab
                 {draft
                   ? "Copy your guest history and bookmarks."
                   : "Copy your guest history, bookmarks and any unfinished test."}{" "}
-                Your guest progress will stay available on this device.
+                The original copy will stay on this device.
               </p>
             </div>
             <button className="text-btn" disabled={importing} onClick={() => resolveImport(false)}>
@@ -284,7 +266,7 @@ export function PracticeApp({ user, authEnabled }: { user: User | null; authEnab
             </button>
           </div>
         )}
-        {user && !ready ? (
+        {!ready ? (
           <p role="status" className="muted">
             Loading your progress…
           </p>
@@ -296,7 +278,7 @@ export function PracticeApp({ user, authEnabled }: { user: User | null; authEnab
           review ? (
             <Review
               key={review.id}
-              accountId={user?.id}
+              accountId={user.id}
               attempt={review}
               {...save}
               start={start}
@@ -324,55 +306,24 @@ export function PracticeApp({ user, authEnabled }: { user: User | null; authEnab
             start={start}
           />
         ) : (
-          <Home name={name} draft={draft} now={now} insights={insights} start={start} />
+          <Home name={user.name} draft={draft} now={now} insights={insights} start={start} />
         )}
       </main>
-      <footer className="wrap">
-        <span>Independent PTE Core practice</span>
-        <span role="status">{storageMessage}</span>
-      </footer>
+      {storageMessage && (
+        <footer className="wrap">
+          <span role="status">{storageMessage}</span>
+        </footer>
+      )}
       {pending && (
         <StartDialog pending={pending} draft={draft} confirm={confirmStart} close={() => setPending(null)} />
       )}
-      {profile && authEnabled && (
+      {profile && (
         <AccountDialog
           user={user}
           close={() => setProfile(false)}
           onChange={accountChanged}
           busy={!!writes || !ready || importing}
         />
-      )}
-      {profile && !authEnabled && (
-        <Modal title="Your profile" close={() => setProfile(false)}>
-          <form
-            className="stack"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const next = String(new FormData(e.currentTarget).get("display")).trim();
-              if (!next) return;
-              store(nameKey, next);
-              setName(next);
-              setProfile(false);
-            }}
-          >
-            <label>
-              Display name
-              <input
-                className="field"
-                name="display"
-                defaultValue={name}
-                required
-                maxLength={32}
-                pattern=".*\S.*"
-              />
-            </label>
-            <p className="muted">{storageMessage} Your name and unfinished test stay on this device.</p>
-            <button className="primary wide">
-              <Check />
-              Save changes
-            </button>
-          </form>
-        </Modal>
       )}
     </>
   );

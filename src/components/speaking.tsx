@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Hourglass, Microphone, Stop, Timer, Trash, Waveform } from "@phosphor-icons/react";
 import { time, type Question } from "@/lib/practice";
+import { practiceFetch } from "@/lib/practice-fetch";
 import { speakingTiming } from "@/lib/speaking-limits";
 import { speakingResultSchema, type SpeakingResult } from "@/lib/speaking-report";
 import { useSpeakingRecorder } from "./use-speaking-recorder";
 import styles from "./speaking.module.css";
 
-type SpeakingProps = { q: Question; accountId?: string };
+type SpeakingProps = { q: Question; accountId: string };
 type RecorderProps = SpeakingProps & {
   prompt: React.RefObject<HTMLAudioElement | null>;
   locked: boolean;
@@ -22,8 +23,8 @@ function recordingUrl(q: Question, recordingId?: string) {
   return "/api/speaking?" + params;
 }
 
-const headers = (accountId?: string) => ({
-  "x-practice-account": accountId || "guest",
+const headers = (accountId: string) => ({
+  "x-practice-account": accountId,
 });
 
 function playback(event: React.SyntheticEvent<HTMLAudioElement>) {
@@ -65,7 +66,7 @@ export function SpeakingRecorder({
     setChecking(true);
     setError("");
     try {
-      const response = await fetch(recordingUrl(q), {
+      const response = await practiceFetch(recordingUrl(q), {
         method: "POST",
         headers: headers(accountId),
         body: mic.audio,
@@ -222,7 +223,7 @@ function SavedRecording({ q, accountId, recordingId }: SpeakingProps & { recordi
     setPending(true);
     setError("");
     try {
-      const response = await fetch(recordingUrl(q, recordingId), {
+      const response = await practiceFetch(recordingUrl(q, recordingId), {
         method,
         headers: headers(accountId),
         cache: "no-store",

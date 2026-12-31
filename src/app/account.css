@@ -1,17 +1,49 @@
-.sign-in-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  background: var(--green);
-  color: white;
-  padding: 9px 17px;
-  border-radius: 999px;
-  font-size: 0.9rem;
-  font-weight: 600;
-  white-space: nowrap;
+.sign-in-page {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
 }
-.sign-in-btn:hover {
-  background: var(--green-dark);
+.sign-in-panel {
+  width: min(100%, 32rem);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 23px;
+  background: white;
+  box-shadow: 0 12px 40px #182c290a;
+}
+.sign-in-art {
+  aspect-ratio: 3;
+  padding: clamp(16px, 5vw, 28px);
+  background: #fff3df url("/lake.webp") center / cover no-repeat;
+}
+.sign-in-copy {
+  padding: clamp(24px, 6vw, 36px) 16px;
+  text-align: center;
+}
+.sign-in-copy h1 {
+  font-size: clamp(1.9rem, 7vw, 2.45rem);
+}
+.sign-in-copy p {
+  margin: 10px 0 24px;
+  color: var(--muted);
+  text-wrap: balance;
+}
+.sign-in-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+}
+.sign-in-actions button {
+  min-width: 9rem;
+}
+@media (max-width: 420px) {
+  .sign-in-actions {
+    flex-direction: column;
+  }
+  .sign-in-actions button {
+    width: 100%;
+  }
 }
 .import-guest {
   display: flex;
@@ -30,15 +62,6 @@
   margin-top: 4px;
   font-size: 0.9rem;
   color: var(--muted);
-}
-@media (max-width: 480px) {
-  .sign-in-btn {
-    padding: 8px 12px;
-    font-size: 0.83rem;
-  }
-  .account:has(.sign-in-btn) .streak {
-    display: none;
-  }
 }
 .account-form {
   grid-template-columns: minmax(0, 1fr);

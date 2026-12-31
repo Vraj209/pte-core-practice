@@ -39,13 +39,11 @@ export function Header({
   name,
   edit,
   attempts,
-  showSignIn,
 }: {
   route: string;
   name: string;
   edit: () => void;
   attempts: Attempt[];
-  showSignIn: boolean;
 }) {
   const initials = name
     .trim()
@@ -78,23 +76,15 @@ export function Header({
             <Fire weight="duotone" size={21} />
             {streak(attempts)}-day streak
           </a>
-          {showSignIn ? (
-            <button className="sign-in-btn" onClick={edit}>
-              Sign in <ArrowRight size={16} />
-            </button>
-          ) : (
-            <button className="profile" onClick={edit} aria-label="Profile settings">
-              <span>{initials || "P"}</span>
-              <CaretDown size={14} weight="bold" />
-            </button>
-          )}
+          <button className="profile" onClick={edit} aria-label="Profile settings">
+            <span>{initials || "P"}</span>
+            <CaretDown size={14} weight="bold" />
+          </button>
         </div>
       </div>
     </header>
   );
 }
-
-const fullTest = bySkill("mixed");
 
 function CompletionBar({ counts }: { counts: Counts }) {
   const width = counts.total ? (100 * counts.completed) / counts.total : 0;
@@ -122,6 +112,7 @@ export function Home({
   start: Start;
   insights: Insights;
 }) {
+  const fullTest = bySkill("mixed");
   const greeting = !now
     ? "Welcome"
     : now.getHours() < 12

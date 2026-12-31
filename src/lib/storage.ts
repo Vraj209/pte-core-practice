@@ -1,5 +1,6 @@
 import type { AttemptItem } from "./attempts";
 import { index, type Session } from "./practice";
+import { practiceFetch } from "./practice-fetch";
 import { speakingResultSchema } from "./speaking-report";
 import { emailResultSchema } from "./email-rubric";
 import { isSummary, summaryResultSchema } from "./summary-score";
@@ -205,8 +206,7 @@ export function createPracticeStore(accountId?: string) {
     }
   }
 
-  // Preserve the order of rapid toggles and let the first request establish
-  // the browser's cookie before future requests leave this tab.
+  // Preserve the order of rapid bookmark changes and draft updates.
   let queue = Promise.resolve();
   function enqueue<T>(task: () => Promise<T>) {
     const result = queue.then(task);
@@ -222,7 +222,7 @@ export function createPracticeStore(accountId?: string) {
     try {
       const body = changes && JSON.stringify(changes);
       if (body && encoder.encode(body).length > maxRequestBytes) return { ...empty, mode: "offline" };
-      const response = await fetch("/api/progress", {
+      const response = await practiceFetch("/api/progress", {
         cache: "no-store",
         signal: AbortSignal.timeout(10_000),
         headers: {
@@ -234,9 +234,6 @@ export function createPracticeStore(accountId?: string) {
           body,
         }),
       });
-      if (response.status === 401 && typeof window !== "undefined") {
-        window.dispatchEvent(new Event("pte-session-changed"));
-      }
       if (response.ok) {
         const data = await response.json();
         if (data.mode === "local") return { ...empty, mode: "local" };

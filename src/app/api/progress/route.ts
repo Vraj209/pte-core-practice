@@ -1,11 +1,10 @@
-import { createHash, randomUUID } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
 import { drizzle, type NeonHttpDatabase } from "drizzle-orm/neon-http";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { attempts, bookmarks, drafts } from "@/db/schema";
-import { sessionCookie, sessionReader } from "@/lib/auth-server";
+import { sessionReader } from "@/lib/auth-server";
 import { assess } from "@/lib/attempts";
 import { emailResultSchema } from "@/lib/email-rubric";
 import { isSummary, summaryResultSchema } from "@/lib/summary-score";
@@ -88,50 +87,28 @@ const changes = z
   })
   .refine(({ save, remove }) => !save.some((id) => remove.includes(id)));
 
-const cookie = "pte-practice";
 const headers = { "Cache-Control": "private, no-store" };
 
-// The account header only detects a stale tab. The verified Neon session is
-// the sole source of account identity. Guest IDs use the original cookie hash.
+// The header detects stale tabs. Only the verified session determines ownership.
 async function withOwner(
   request: NextRequest,
-  run: (db: NeonHttpDatabase, browserId: string, signedIn: boolean) => Promise<object>,
+  run: (db: NeonHttpDatabase, browserId: string) => Promise<NextResponse>,
 ) {
-  const url = process.env.DATABASE_URL?.trim();
   try {
     const expected = request.headers.get("x-practice-account");
-    if (!url)
-      return expected === null
-        ? NextResponse.json({ mode: "local" }, { headers })
-        : NextResponse.json({ mode: "offline" }, { status: 503, headers });
-    const user =
-      expected !== null || request.cookies.has(sessionCookie) ? await sessionReader.currentUser() : null;
-    if (expected !== null || user) {
-      if (!user || user.id !== expected)
-        return NextResponse.json({ error: "Sign in again." }, { status: 401, headers });
-      const data = await run(drizzle(neon(url)), "account:" + user.id, true);
-      return NextResponse.json({ ...data, mode: "cloud" }, { headers });
-    }
-    const current = z.string().uuid().safeParse(request.cookies.get(cookie)?.value);
-    const token = current.success ? current.data : randomUUID();
-    const browserId = createHash("sha256").update(token).digest("hex");
-    const data = await run(drizzle(neon(url)), browserId, false);
-    const response = NextResponse.json({ ...data, mode: "cloud" }, { headers });
-    response.cookies.set(cookie, token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: request.nextUrl.protocol === "https:",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 365,
-    });
-    return response;
+    const user = await sessionReader.currentUser();
+    if (!user || user.id !== expected)
+      return NextResponse.json({ error: "Sign in again." }, { status: 401, headers });
+    const url = process.env.DATABASE_URL?.trim();
+    if (!url) return NextResponse.json({ mode: "offline" }, { status: 503, headers });
+    return await run(drizzle(neon(url)), "account:" + user.id);
   } catch {
     return NextResponse.json({ mode: "offline" }, { headers, status: 503 });
   }
 }
 
 export async function GET(request: NextRequest) {
-  return withOwner(request, async (db, browserId, signedIn) => {
+  return withOwner(request, async (db, browserId) => {
     const [history, saved, active] = await db.batch([
       db
         .select({
@@ -151,11 +128,15 @@ export async function GET(request: NextRequest) {
         .from(drafts)
         .where(eq(drafts.ownerId, browserId)),
     ]);
-    return {
-      attempts: history,
-      bookmarks: saved.map(({ id }) => id),
-      ...(signedIn && { draft: active[0] ?? null }),
-    };
+    return NextResponse.json(
+      {
+        mode: "cloud",
+        attempts: history,
+        bookmarks: saved.map(({ id }) => id),
+        draft: active[0] ?? null,
+      },
+      { headers },
+    );
   });
 }
 
@@ -170,19 +151,18 @@ export async function POST(request: NextRequest) {
   if (Number(request.headers.get("content-length")) > limit) {
     return new NextResponse(null, { status: 413 });
   }
-  const body = await request.text();
-  if (body.length > limit) return new NextResponse(null, { status: 413 });
-  let parsed;
-  try {
-    parsed = changes.safeParse(JSON.parse(body));
-  } catch {
-    return new NextResponse(null, { status: 400 });
-  }
-  if (!parsed.success) return new NextResponse(null, { status: 400 });
-  const { attempts: history, save, remove, draft } = parsed.data;
-  if (draft && !request.headers.has("x-practice-account")) return new NextResponse(null, { status: 401 });
-
   return withOwner(request, async (db, browserId) => {
+    const body = await request.text();
+    if (body.length > limit) return new NextResponse(null, { status: 413 });
+    let parsed;
+    try {
+      parsed = changes.safeParse(JSON.parse(body));
+    } catch {
+      return new NextResponse(null, { status: 400 });
+    }
+    if (!parsed.success) return new NextResponse(null, { status: 400 });
+    const { attempts: history, save, remove, draft } = parsed.data;
+
     // All operations can safely be retried after a network interruption.
     if (history.length) {
       await db
@@ -227,6 +207,6 @@ export async function POST(request: NextRequest) {
           setWhere: lt(drafts.updatedAt, updatedAt),
         });
     }
-    return {};
+    return NextResponse.json({ mode: "cloud" }, { headers });
   });
 }

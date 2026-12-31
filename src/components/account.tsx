@@ -1,10 +1,13 @@
 import { useState, type FormEvent } from "react";
+import { isAuthError, type AuthHttpError } from "@neon/auth/next";
 import { ArrowRight, Eye, EyeSlash, SignOut, UserCircle } from "@phosphor-icons/react";
 import { authClient } from "@/lib/auth-client";
 import { Modal } from "./common";
 
+export type Entry = "signIn" | "signUp";
 type AccountProps = {
   user: { id: string; name: string; email: string } | null;
+  initialView?: Entry;
   close: () => void;
   onChange: () => void;
   busy: boolean;
@@ -36,12 +39,14 @@ function request(mode: keyof typeof actions, email: string, data: FormData) {
   }
 }
 
-function errorMessage({ code, status }: { code?: string; status: number }) {
+function errorMessage({ code, status }: { code?: unknown; status: number }) {
   if (status === 429 || code === "TOO_MANY_ATTEMPTS")
     return "Too many attempts. Wait a few minutes and try again.";
   switch (code) {
     case "INVALID_EMAIL":
       return "Enter a valid email address.";
+    case "EMAIL_NOT_VERIFIED":
+      return "Check your email to verify your account, then sign in.";
     case "USER_ALREADY_EXISTS":
     case "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL":
       return "This email is already registered. Sign in or reset your password.";
@@ -96,8 +101,8 @@ function Password({ view, pending }: { view: View; pending: boolean }) {
   );
 }
 
-export function AccountDialog({ user, close, onChange, busy }: AccountProps) {
-  const [view, setView] = useState<View>("signIn");
+export function AccountDialog({ user, close, onChange, busy, initialView = "signIn" }: AccountProps) {
+  const [view, setView] = useState<View>(initialView);
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -120,13 +125,17 @@ export function AccountDialog({ user, close, onChange, busy }: AccountProps) {
     setError("");
     setMessage("");
     try {
-      const { error } = await request(mode, email, data);
+      const { error, data: result } = await request(mode, email, data);
       if (error) setError(errorMessage(error));
       else if (mode === "request") go("reset");
       else if (mode === "reset") go("signIn", "Password updated. Sign in with your new password.");
+      else if (mode === "signUp" && result && "token" in result && !result.token)
+        go("signIn", "Check your email to verify your account, then sign in.");
       else onChange();
-    } catch {
-      setError("We couldn’t reach the account service. Check your connection and try again.");
+    } catch (cause) {
+      // Neon throws HTTP errors with the original account error code in the response body.
+      if (isAuthError(cause) && "error" in cause) setError(errorMessage((cause as AuthHttpError).error));
+      else setError("We couldn’t reach the account service. Check your connection and try again.");
     } finally {
       setPending(false);
     }
@@ -145,13 +154,12 @@ export function AccountDialog({ user, close, onChange, busy }: AccountProps) {
           </div>
         ) : (
           <>
-            <p className="muted">
-              {view === "request"
-                ? "Enter your account email to receive a one-time reset code."
-                : view === "reset"
-                  ? "If an account exists for " + email + ", check your inbox for a reset code."
-                  : "Access your test history and saved questions on any device."}
-            </p>
+            {view === "request" && (
+              <p className="muted">Enter your account email to receive a one-time reset code.</p>
+            )}
+            {view === "reset" && (
+              <p className="muted">If an account exists for {email}, check your inbox for a reset code.</p>
+            )}
             {view === "signUp" && (
               <label>
                 Name

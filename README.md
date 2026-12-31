@@ -1,10 +1,10 @@
 # PTE Core practice
 
-A personal Next.js practice site with listening, reading, speaking and writing exercises. Questions and speech clips are bundled with the site. A database is optional for local use.
+A personal Next.js practice site with listening, reading, speaking and writing exercises. Visitors must sign in or create an account before they can access practice, questions, media or progress.
 
 ## Run locally
 
-Use Node.js 22 or newer and npm. Install packages with `npm ci`, then run `npm run dev`. The usual development address is http://localhost:3000.
+Use Node.js 22 or newer and npm. Install packages with `npm ci`, [configure Neon Auth and progress storage](#connect-neon), then run `npm run dev`. The usual development address is http://localhost:3000.
 
 To use the same address as the local preview, run `npm run build` followed by `npm run start -- -p 3118 -H 127.0.0.1`. Open http://127.0.0.1:3118. Only one server can listen on that port at a time. Browser storage is specific to the origin, including the port.
 
@@ -30,7 +30,7 @@ Only the answer is recorded. You can skip prep or stop early. At the answer limi
 
 Set `OPENAI_API_KEY` or `OPEN_AI_API_KEY` and the five storage settings in `.env.local` using `.env.example`. Use a private [Neon Object Storage](https://neon.com/object-storage) bucket or another S3-compatible service with a path-style endpoint. Use the endpoint without the bucket name, its signing region and a server-only credential with storage read and write access. Restart the server. The app stores audio under `speaking/v1/`, scoped to the verified owner and question. There is no database migration for audio.
 
-Use a signed-in account for access across devices. For a private preview on loopback only, `SPEAKING_LOCAL_GUESTS=true` also allows access through the browser’s Neon progress cookie. Leave it disabled on public servers. Importing guest progress copies feedback, while audio remains tied to that guest cookie. The app allows up to eight checks per minute per owner and 30 per server process.
+Recordings are available across devices when signed in to the same account. Importing older guest progress copies feedback only. The app allows up to eight checks per minute per account and 30 per server process.
 
 ## Email practice
 
@@ -55,16 +55,16 @@ The length bands follow the detailed [Pearson score tables on pages 31 and 36–
 
 ## OpenAI setup for emails and summaries
 
-Set `OPENAI_API_KEY` or `OPEN_AI_API_KEY` in `.env.local` and restart the server. Keep the key server-side. Local development allows guest checks on localhost. Production requires a verified account for OpenAI requests. For a private preview bound to `127.0.0.1`, you can set `PTE_EMAIL_LOCAL_GUESTS=1` in the preview process. Leave it unset on public servers. The app limits requests to 20 per minute per server process.
+Set `OPENAI_API_KEY` or `OPEN_AI_API_KEY` in `.env.local` and restart the server. Keep the key server-side. Writing checks require a signed-in account, including on localhost. The app limits requests to 20 per minute per server process.
 
 ## Connect Neon
 
 1. Open `.env.local` at the project root. If it is missing, copy `.env.example` there. Set `DATABASE_URL` to your Neon Postgres connection string, including its TLS settings. Keep this file private. The optional `DATABASE_URL_UNPOOLED` overrides the automatically derived direct connection used for migrations.
 2. From the project root, run `npm run db:migrate`. The Drizzle migrations create the attempts, bookmarks and account draft tables, stored score columns and a view for incorrect answers.
 3. Enable managed Neon Auth on the same database branch and use its Auth URL as `NEON_AUTH_BASE_URL`. Set `NEON_AUTH_COOKIE_SECRET` to a private, random application secret of at least 32 characters. Keep both in `.env.local`. The [Neon Auth Next.js guide](https://neon.com/docs/auth/quick-start/nextjs-api-only) covers server configuration. The app uses email and password sign-in and email codes for password resets.
-4. Restart the Next.js server. Choose **Sign in** and **Create account**. Use **Import progress** to copy this browser’s guest history and bookmarks. The unfinished test is also copied if there is no current account draft. Import leaves the guest copy on the original device. Choose **Keep separate** on a shared device.
+4. Restart the Next.js server. Choose **Sign in** or **Create account**. If this browser has guest work from an older version, choose **Import progress** to copy the history and bookmarks. The unfinished test is also copied if there is no current account draft. Import leaves the original copy on the device. Choose **Keep separate** on a shared device.
 
-Signed-in users share their attempts, saved questions and one active draft across browsers using their verified Neon Auth account. A user ID in a client header only checks for a stale tab. The server derives ownership from the session. Guest history and bookmarks remain tied to an HTTP-only browser cookie. Guest drafts stay local. Without a database the app runs in browser-only mode.
+Signed-in users share their attempts, saved questions and one active draft across browsers using their verified Neon Auth account. The server derives ownership from the session and uses the account header to detect stale tabs. If authentication is unavailable, practice stays locked. If progress storage is unavailable, signed-in users keep their changes in the browser until sync resumes.
 
 ### How to check a save
 
@@ -115,5 +115,5 @@ Keep the local `.work/elevenlabs` cache when resuming. A fresh checkout has the 
 
 - `npm run typecheck` checks TypeScript.
 - `npm test` validates the banks, grading and media, runs the Drizzle migration in local PGlite and exercises the API with a simulated Neon HTTP transport.
-- `npm run test:browser` runs Playwright with installed Chrome. Start the app first and set `PRACTICE_URL` if the address differs from http://127.0.0.1:3000. Browser tests use isolated profiles and stub persistence requests to avoid writing to a linked database.
+- Run `npm run build` before `npm run test:browser`. Playwright uses installed Chrome and starts isolated local servers for the app and a simulated Neon Auth service on ports 3198 and 3199. Tests stub persistence and require no real account.
 - `npm run build` creates the production build.

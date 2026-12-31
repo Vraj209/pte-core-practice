@@ -8,7 +8,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "test:browser": "playwright test tests/practice.spec.ts --output=.checks/results --reporter=list",
+    "test:browser": "playwright test --output=.checks/results --reporter=list",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate"
   },

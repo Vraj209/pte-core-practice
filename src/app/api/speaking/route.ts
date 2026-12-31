@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
-import { sessionCookie, sessionReader } from "@/lib/auth-server";
+import { sessionReader } from "@/lib/auth-server";
 import { index, type Question } from "@/lib/practice";
 import { assessSpeaking, SpeakingError } from "@/lib/speaking-ai";
 import { MAX_SPEAKING_BYTES } from "@/lib/speaking-limits";
@@ -12,7 +12,6 @@ const headers = {
   "X-Content-Type-Options": "nosniff",
 };
 const uuid = z.string().uuid();
-const loopback = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const error = (message: string, status: number) => Response.json({ error: message }, { status, headers });
 
 async function withRecording(
@@ -25,7 +24,6 @@ async function withRecording(
   const site = request.headers.get("sec-fetch-site");
   if (
     !host ||
-    !expected ||
     (site && site !== "same-origin") ||
     (!origin && request.method !== "GET") ||
     (origin &&
@@ -35,32 +33,17 @@ async function withRecording(
   ) {
     return error("Use the practice site to manage recordings.", 403);
   }
+  // The header catches stale tabs. Only the verified session chooses the key.
+  let owner: string;
+  try {
+    const user = await sessionReader.currentUser();
+    if (!user || user.id !== expected) return error("Sign in again to access recordings.", 401);
+    owner = "account:" + user.id;
+  } catch {
+    return error("We couldn’t verify your session. Please try again.", 503);
+  }
   const q = index.get(request.nextUrl.searchParams.get("questionId") ?? "");
   if (q?.skill !== "speaking") return error("Choose a speaking question.", 400);
-
-  // The header catches stale tabs. Only the verified session or local guest cookie chooses the key.
-  let owner: string;
-  if (expected === "guest" && !request.cookies.has(sessionCookie)) {
-    const guest = uuid.safeParse(request.cookies.get("pte-practice")?.value);
-    if (
-      process.env.SPEAKING_LOCAL_GUESTS !== "true" ||
-      !guest.success ||
-      !loopback.has(request.nextUrl.hostname) ||
-      !loopback.has(new URL(origin || request.nextUrl.href).hostname) ||
-      !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)
-    ) {
-      return error("Sign in to check or replay a recording.", 401);
-    }
-    owner = "guest:" + guest.data;
-  } else {
-    try {
-      const user = await sessionReader.currentUser();
-      if (!user || user.id !== expected) return error("Sign in again to access recordings.", 401);
-      owner = "account:" + user.id;
-    } catch {
-      return error("We couldn’t verify your session. Please try again.", 503);
-    }
-  }
   if (!speakingStorage.configured()) return error("Private audio storage isn’t configured.", 503);
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(60_000)]);
   try {

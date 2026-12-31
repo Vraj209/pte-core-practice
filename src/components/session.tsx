@@ -11,6 +11,7 @@ import {
   type Session,
 } from "@/lib/practice";
 import { assessDraftItem } from "@/lib/attempts";
+import { practiceFetch } from "@/lib/practice-fetch";
 import type { EmailResult } from "@/lib/email-score";
 import { isSummary, summaryResultSchema, type SummaryResult } from "@/lib/summary-score";
 import type { SpeakingResult } from "@/lib/speaking-report";
@@ -23,7 +24,7 @@ import { SpeakingRecorder, SpeakingReport } from "./speaking";
 import { TestProgress } from "./test-progress";
 
 type TestProps = BookmarkProps & {
-  accountId?: string;
+  accountId: string;
   draft: Session;
   update: (s: Session) => void;
   finish: (a: Attempt) => void;
@@ -143,7 +144,7 @@ export function Test({ draft, update, finish, accountId, ...save }: TestProps) {
     setChecking(true);
     setCheckError("");
     try {
-      const response = await fetch(isSummary(q) ? "/api/summary-check" : "/api/email-check", {
+      const response = await practiceFetch(isSummary(q) ? "/api/summary-check" : "/api/email-check", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ questionId: q.id, answer: answers[0] }),
