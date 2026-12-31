@@ -1,0 +1,273 @@
+[
+  {
+    "id": "pdf-email-001",
+    "kind": "email",
+    "section": "email",
+    "number": 1,
+    "source": "Emails · Question 01",
+    "category": "Invitation and apology",
+    "title": "Enna’s birthday invitation",
+    "prompt": "Your son Enna’s birthday is next month. Write an email to the parents of his elementary school classmates inviting their children to his party.",
+    "points": [
+      "Date, time and location of the party",
+      "Food that will be served",
+      "Activities planned for the party"
+    ],
+    "answers": [
+      "Dear Parents,\n\nI’m delighted to invite your children to celebrate my son Enna’s birthday on Saturday, September 14th, at 3:00 PM. The celebration will take place at 24 Maple Lane, Kitchener.\n\nWe have prepared a delicious menu featuring pizza, sandwiches, fresh fruit platters, and a variety of snacks and desserts to suit everyone’s tastes.\n\nThe party will include an exciting treasure hunt, interactive games, and a creative craft station where children can design their own party hats. A photo booth will also be available to capture memorable moments.\n\nWe look forward to celebrating together and making this occasion truly unforgettable for Enna.\n\nBest regards,\nAlex Morgan"
+    ],
+    "minWords": 80,
+    "maxWords": 120
+  },
+  {
+    "id": "pdf-email-002",
+    "kind": "email",
+    "section": "email",
+    "number": 2,
+    "source": "Emails · Question 02",
+    "category": "Invitation and apology",
+    "title": "Helping Jim move",
+    "prompt": "Your friend Jim asked you to help him move furniture this weekend, but your boss has just asked you to work overtime to complete a task. Write an email to Jim explaining why you can’t help. Give reasons related to all three topics.",
+    "points": [
+      "Work",
+      "Transportation",
+      "Family"
+    ],
+    "answers": [
+      "Dear Jim,\n\nI hope you’re doing well. I’m really sorry to let you know that I won’t be able to help you move your furniture this weekend as promised.\n\nUnfortunately, my boss has asked me to work overtime to complete an urgent project before Monday’s deadline.\n\nMoreover, I’m having difficulty arranging transportation, as there are no convenient buses or trains to your neighbourhood.\n\nI have also promised to take my parents to a family gathering on Sunday, which I cannot postpone.\n\nI sincerely apologize for the inconvenience. I’d be more than happy to help you unpack next week.\n\nBest wishes,\nAlex Morgan"
+    ],
+    "minWords": 80,
+    "maxWords": 120
+  },
+  {
+    "id": "pdf-email-003",
+    "kind": "email",
+    "section": "email",
+    "number": 3,
+    "source": "Emails · Question 03",
+    "category": "Complaint",
+    "title": "A new neighbour",
+    "prompt": "Write an email to your neighbour who has just moved in and ask them to address some issues. Use all three words in your email.",
+    "points": [
+      "Noise",
+      "Parking",
+      "Garbage"
+    ],
+    "answers": [
+      "Dear Mr. Jones,\n\nWelcome to the neighborhood! I hope you are settling comfortably into your new home.\n\nI am writing to bring a few concerns to your attention.\n\nFirstly, the late-night noise has been disturbing nearby residents. Could you please keep the volume down after 10 PM?\n\nSecondly, I would appreciate it if you could use your designated parking space to avoid inconveniencing other residents.\n\nLastly, please ensure that garbage bags are disposed of properly, as leaving them outside for several days can attract pests.\n\nThank you for your understanding and cooperation. I look forward to getting to know you better.\n\nBest regards,\nAlex Morgan"
+    ],
+    "minWords": 80,
+    "maxWords": 120
+  },
+  {
+    "id": "pdf-email-004",
+    "kind": "email",
+    "section": "email",
+    "number": 4,
+    "source": "Emails · Question 04",
+    "category": "Request and permission",
+    "title": "Lighting in the stairwell",
+    "prompt": "You live on the second floor of an apartment building with no elevator. There is only one weak light bulb at the entrance of the building and no light by the stairs. Write an email explaining these difficulties and suggesting improvements.",
+    "points": [
+      "Install more lights",
+      "Use brighter lights",
+      "Install motion-sensing lights"
+    ],
+    "answers": [
+      "Dear Mr. Thompson,\n\nI hope you are doing well. I am writing to express my concern about the inadequate lighting in our apartment building.\n\nAs a second-floor resident, I regularly use the stairs because there is no elevator.\n\nUnfortunately, the single light bulb at the entrance provides insufficient illumination.\n\nFurthermore, the absence of lighting along the stairs poses a significant safety risk, especially when carrying groceries at night.\n\nI would appreciate it if you could install additional lights along the stairs and replace the existing bulb with a brighter one. Motion-sensing lights would also improve safety while reducing electricity consumption.\n\nThank you for your time and consideration.\n\nBest regards,\nAlex Morgan"
+    ],
+    "minWords": 100
+  },
+  {
+    "id": "pdf-email-005",
+    "kind": "email",
+    "section": "email",
+    "number": 5,
+    "source": "Emails · Question 05",
+    "category": "Suggestions",
+    "title": "Saving energy at the sports club",
+    "prompt": "You are a member of a sports club. Write an email to the club manager, Mrs. Smith, suggesting ways to reduce energy use.",
+    "points": [
+      "Turning off lights",
+      "Shutting down computers",
+      "Air conditioners and heaters"
+    ],
+    "answers": [
+      "Dear Mrs. Smith,\n\nI hope you are doing well. As a member of the sports club, I would like to suggest a few ways to reduce energy consumption.\n\nFirstly, we could encourage members to switch off lights in unused areas, particularly changing rooms and storage facilities.\n\nSecondly, staff members should be encouraged to shut down computers at the end of each day to prevent unnecessary electricity consumption overnight.\n\nLastly, installing programmable thermostats would help regulate air conditioners and heaters efficiently according to seasonal requirements and operating hours.\n\nThese simple measures could reduce electricity costs and promote environmental sustainability.\n\nThank you for considering my suggestions.\n\nBest regards,\nAlex Morgan"
+    ],
+    "minWords": 80,
+    "maxWords": 120
+  },
+  {
+    "id": "pdf-email-006",
+    "kind": "email",
+    "section": "email",
+    "number": 6,
+    "source": "Emails · Question 06",
+    "category": "Information and notification",
+    "title": "Presentation arrangements",
+    "prompt": "You are going to give a presentation at your friend Jim’s company, but you are unfamiliar with the venue. Write an email to Jim asking for information.",
+    "points": [
+      "Describe your situation, including the exact time of the presentation.",
+      "Ask about the availability of equipment such as computers and projectors.",
+      "Ask how many people will attend."
+    ],
+    "answers": [
+      "Dear Jim,\n\nI hope you are doing well. I am looking forward to delivering a presentation at your company next Tuesday at 10:00 a.m.\n\nSince I am unfamiliar with the venue, I would appreciate some information about the arrangements to ensure everything runs smoothly.\n\nFirstly, could you please confirm whether a computer and a projector will be available? This would help me avoid any technical difficulties during the presentation.\n\nAdditionally, could you let me know how many participants are expected to attend? This will help me prepare sufficient handouts in advance.\n\nThank you for your assistance. I look forward to hearing from you.\n\nBest regards,\nAlex Morgan"
+    ],
+    "minWords": 80,
+    "maxWords": 120
+  },
+  {
+    "id": "pdf-email-007",
+    "kind": "email",
+    "section": "email",
+    "number": 7,
+    "source": "Emails · Question 07",
+    "category": "Suggestions",
+    "title": "A sports club party",
+    "prompt": "You are a member of a sports club. Write an email to the club manager, Mrs. Singh, suggesting how to organize a party.",
+    "points": [
+      "Music",
+      "Food",
+      "Games"
+    ],
+    "answers": [
+      "Dear Mrs. Singh,\n\nI hope you are doing well. As a member of the sports club, I would like to suggest a few ideas to make our upcoming party enjoyable and memorable.\n\nFirstly, we could hire a local DJ to play a variety of music and accommodate song requests from members.\n\nSecondly, offering a selection of sandwiches, refreshments, and vegetarian snacks would cater to different dietary preferences.\n\nFinally, organizing interactive games such as quizzes, relay races, and friendly competitions would encourage participation and strengthen team spirit.\n\nThank you for considering my suggestions. I look forward to a successful and enjoyable event.\n\nBest regards,\nAlex Morgan"
+    ],
+    "minWords": 80,
+    "maxWords": 120
+  },
+  {
+    "id": "pdf-email-008",
+    "kind": "email",
+    "section": "email",
+    "number": 8,
+    "source": "Emails · Question 08",
+    "category": "Information and notification",
+    "title": "A bag left at a restaurant",
+    "prompt": "You and your friends had dinner at a restaurant yesterday. You think you left a bag there. Write an email to the restaurant manager.",
+    "points": [
+      "Describe who you were with and where you sat.",
+      "Describe what the bag looks like and what was in it.",
+      "Tell the manager how to contact you."
+    ],
+    "answers": [
+      "Dear Manager,\n\nI hope you are doing well. I am writing to inquire about a backpack that I may have accidentally left at your restaurant yesterday evening.\n\nMy friends and I visited your restaurant around 7 PM and were seated near the window, close to the main entrance.\n\nThe missing bag is a small black backpack with a zippered pocket on the front. It contained a notebook, a phone charger, a small water bottle, and several personal belongings.\n\nCould you please check whether anyone has found it? If so, please contact me at 519-555-0148 or alex.morgan@example.com.\n\nThank you for your time and assistance.\n\nBest regards,\nAlex Morgan"
+    ],
+    "minWords": 80,
+    "maxWords": 120
+  },
+  {
+    "id": "pdf-email-009",
+    "kind": "email",
+    "section": "email",
+    "number": 9,
+    "source": "Emails · Question 09",
+    "category": "Invitation and apology",
+    "title": "Rescheduling a movie",
+    "prompt": "Susan has invited you to watch a movie with her on Tuesday evening, but you can’t go at that time. Write to Susan explaining why you can’t go.",
+    "points": [
+      "Thank her for the invitation.",
+      "Apologize for being unable to go.",
+      "Suggest another time to go."
+    ],
+    "answers": [
+      "Dear Susan,\n\nThank you so much for inviting me to watch a movie with you on Tuesday evening.\n\nI was really looking forward to spending some time together.\n\nUnfortunately, I recently lost my bag, which contained my wallet and several important belongings. I need to spend Tuesday evening retracing my steps and checking the places I visited.\n\nI’m really sorry that I can’t make it, and I hope you understand my situation.\n\nI would still love to watch the movie with you. Would you be available on Thursday or Saturday evening instead?\n\nPlease let me know what works best for you.\n\nBest wishes,\nAlex Morgan"
+    ],
+    "minWords": 80,
+    "maxWords": 120
+  },
+  {
+    "id": "pdf-email-010",
+    "kind": "email",
+    "section": "email",
+    "number": 10,
+    "source": "Emails · Question 10",
+    "category": "Complaint",
+    "title": "Noise and hot water problems",
+    "prompt": "You rent an apartment. Your upstairs neighbours are noisy and the hot water system has broken down again. Write an email to Marvin, the building owner, asking him to resolve these issues.",
+    "points": [
+      "Explain what problems you have encountered.",
+      "Describe how they affect you.",
+      "Suggest how to fix the problems."
+    ],
+    "answers": [
+      "Dear Marvin,\n\nI hope you are doing well. I am writing to express my concern about two ongoing issues in my apartment.\n\nFirstly, my upstairs neighbors frequently make excessive noise, particularly late at night. This disturbance has made it increasingly difficult for me to sleep, study, and relax.\n\nSecondly, the hot water system is malfunctioning again. This recurring issue has caused considerable inconvenience, especially when showering.\n\nI would appreciate it if you could speak to the neighbors about reducing the noise and arrange for a qualified technician to inspect and repair the hot water system.\n\nThank you for your prompt attention to these matters.\n\nBest regards,\nAlex Morgan"
+    ],
+    "minWords": 80,
+    "maxWords": 120
+  },
+  {
+    "id": "pdf-email-011",
+    "kind": "email",
+    "section": "email",
+    "number": 11,
+    "source": "Emails · Question 11",
+    "category": "Request and permission",
+    "title": "A birthday dinner for 20",
+    "prompt": "You are planning a group dinner for your friend’s birthday. Write an email to Oscar’s Kitchen to make a booking for 20 people, as the restaurant does not allow online bookings for groups of more than six.",
+    "points": [
+      "Explain the situation to the manager and give the exact time.",
+      "Give details of the birthday and what you will do at the party.",
+      "Ask whether there is parking in the building."
+    ],
+    "answers": [
+      "Dear Oscar’s Kitchen Team,\n\nI hope this message finds you well. I would like to reserve a table for 20 people on Friday, September 13th, at 7:00 PM. Since your online reservation system only allows bookings for up to six people, I am contacting you directly.\n\nWe are planning to celebrate my friend’s birthday with a group dinner, followed by a cake-cutting ceremony and a few group photographs.\n\nAdditionally, could you please confirm whether parking facilities are available within the building for our guests?\n\nI would appreciate it if you could confirm our reservation and provide details regarding any special arrangements.\n\nThank you for your assistance.\n\nBest regards,\nAlex Morgan"
+    ]
+  },
+  {
+    "id": "pdf-email-012",
+    "kind": "email",
+    "section": "email",
+    "number": 12,
+    "source": "Emails · Question 12",
+    "category": "Information and notification",
+    "title": "Two weeks of vacation",
+    "prompt": "You need to take a two-week vacation. Your manager, Dani, wants you to send him an email with all the details.",
+    "points": [
+      "Give the exact dates of the vacation.",
+      "Explain the reason for your leave.",
+      "State who will cover for you and how you can be contacted if necessary."
+    ],
+    "answers": [
+      "Dear Dani,\n\nI hope you are doing well. As requested, I am writing to confirm my two-week vacation from Monday, October 7th, to Friday, October 18th. I will resume work on Monday, October 21st.\n\nI am taking this leave to attend to personal matters and recharge.\n\nDuring my absence, Sarah Davis will take over my responsibilities. She is fully familiar with all ongoing projects and can be reached at sarah.davis@example.com or 519-555-0126.\n\nShould any urgent matter arise, please feel free to contact me at alex.morgan@example.com. However, my responses may be delayed due to limited email access.\n\nThank you for your understanding and support.\n\nBest regards,\nAlex Morgan"
+    ]
+  },
+  {
+    "id": "pdf-email-013",
+    "kind": "email",
+    "section": "email",
+    "number": 13,
+    "source": "Emails · Question 13",
+    "category": "Complaint",
+    "title": "Disappointing food and service",
+    "prompt": "Write an email to the restaurant manager complaining about the food and service you experienced during your recent visit.",
+    "points": [
+      "Explain what happened during your visit.",
+      "Describe the issues with the food and service.",
+      "Request appropriate action or compensation."
+    ],
+    "answers": [
+      "Dear Restaurant Manager,\n\nI’m writing about a disappointing dinner my family and I had at your restaurant.\n\nDespite booking a table online, we waited more than 30 minutes to be seated.\n\nWhen our food arrived, both the pasta and the mashed potatoes were cold and bland. We brought this to our waiter’s attention, but he neither apologized nor offered to replace the dishes.\n\nCould you please investigate why we had to wait so long and why our complaint went unresolved? I would appreciate a refund for the two dishes or a dining voucher of equivalent value.\n\nI look forward to your response.\n\nKind regards,\nAlex Morgan"
+    ]
+  },
+  {
+    "id": "pdf-email-014",
+    "kind": "email",
+    "section": "email",
+    "number": 14,
+    "source": "Emails · Question 14",
+    "category": "Request and permission",
+    "title": "Permission to paint your apartment",
+    "prompt": "Write an email to your landlord requesting permission to paint your apartment.",
+    "points": [
+      "Explain the benefits of painting, including cost savings and improved appearance.",
+      "Assure the landlord that you will use high-quality materials.",
+      "Offer to restore the apartment to its original condition if required."
+    ],
+    "answers": [
+      "Dear Landlord,\n\nI’m writing to ask for your permission to repaint the walls of my apartment. A fresh coat of paint would brighten the rooms and give the apartment a cleaner appearance.\n\nI’ll cover the cost of all materials and do the painting myself, so you won’t have to pay for supplies or labour. I’ll use high-quality paint and brushes and protect the floors and fixtures while I work.\n\nIf you prefer, I’ll restore the walls to their original colour and condition at my expense before I move out.\n\nCould you please confirm whether I may proceed?\n\nKind regards,\nAlex Morgan"
+    ]
+  }
+]

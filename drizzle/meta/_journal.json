@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798730856114,
+      "tag": "0000_practice",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798732138789,
+      "tag": "0001_attempt_scores",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798733798523,
+      "tag": "0002_account_drafts",
+      "breakpoints": true
+    }
+  ]
+}

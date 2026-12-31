@@ -1,0 +1,131 @@
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+.reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  color: var(--green);
+  font-size: 0.88rem;
+  font-weight: 610;
+}
+
+.reset:disabled {
+  color: var(--muted);
+  opacity: 0.65;
+}
+
+.reset:enabled:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.list {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+
+.sentence {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 14px 8px 14px 16px;
+  text-align: left;
+  border-radius: 12px;
+}
+
+.sentence b {
+  color: var(--green);
+  font-weight: 700;
+}
+
+.position {
+  display: grid;
+  place-items: center;
+  flex: 0 0 29px;
+  height: 29px;
+  background: #f2f4f0;
+  border-radius: 50%;
+  color: var(--green);
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+
+.handle {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  flex: none;
+  color: var(--muted);
+  border-radius: 10px;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.row[data-selected="true"] {
+  background: #f1f9f4;
+  border-color: #91b6a6;
+  color: var(--green-dark);
+}
+
+.row[data-selected="true"] .position {
+  background: var(--green);
+  color: white;
+}
+
+.row:has(button:enabled:hover),
+.row:focus-within {
+  border-color: #689786;
+}
+
+.handle:is(:focus-visible, :hover) {
+  color: var(--green);
+  background: var(--mint);
+}
+
+.row[data-dragging="true"] {
+  z-index: 3;
+  border-color: var(--green);
+  box-shadow: 0 6px 20px #183c3426;
+  background: white;
+}
+
+.row[data-dragging="true"] button {
+  cursor: grabbing;
+}
+
+@media (max-width: 680px) {
+  .sentence {
+    gap: 9px;
+    padding: 12px 0 12px 10px;
+    font-size: 0.95rem;
+  }
+
+  .position {
+    flex-basis: 25px;
+    height: 25px;
+  }
+
+  .handle {
+    width: 44px;
+  }
+}

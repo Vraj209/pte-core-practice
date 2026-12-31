@@ -1,0 +1,243 @@
+.completion-bar {
+  display: block;
+  height: 4px;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-top: 7px;
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+}
+.completion-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--tone);
+}
+.skill-card .completion-bar {
+  width: min(46%, 98px);
+  margin-bottom: 12px;
+}
+.skill-card .art {
+  max-width: 44%;
+}
+.skill-completion {
+  width: min(65%, 300px);
+  margin-top: 17px;
+  font-size: 0.85rem;
+  font-weight: 550;
+}
+.type-row.progress-row {
+  grid-template-columns: 44px 1fr minmax(290px, 34%) minmax(90px, 13%);
+  grid-template-areas:
+    "icon name progress practice"
+    "icon results progress practice";
+  row-gap: 4px;
+}
+.progress-row .skill-icon {
+  grid-area: icon;
+}
+.progress-row .row-title {
+  grid-area: name;
+  align-self: end;
+}
+.progress-row .action-text {
+  grid-area: practice;
+  min-height: 40px;
+}
+.type-progress {
+  grid-area: progress;
+}
+.type-results {
+  grid-area: results;
+  align-self: start;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+}
+.type-results span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.type-right {
+  color: #14704f;
+}
+.type-wrong {
+  color: #ac3534;
+}
+.type-retry {
+  font-size: inherit;
+  gap: 5px;
+  min-height: 32px;
+  margin-block: -4px;
+}
+.type-progress,
+.study-insights {
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.type-progress > div,
+.study-skills a > span:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px 10px;
+  flex-wrap: wrap;
+}
+.type-progress span[title],
+.study-skills b {
+  color: var(--tone);
+  font-weight: 600;
+}
+.study-insights {
+  margin-bottom: 34px;
+}
+.study-insights h2,
+.study-insights h3,
+.study-skills p {
+  color: var(--ink);
+}
+.study-overview {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  line-height: 1.5;
+}
+.study-skills,
+.study-focus {
+  padding: 24px 28px;
+}
+.study-skills p {
+  margin-bottom: 12px;
+  font-size: 0.93rem;
+  font-weight: 550;
+}
+.study-skills a {
+  display: block;
+  padding: 9px 0;
+}
+.study-skills b {
+  margin-right: auto;
+  font-size: 0.94rem;
+}
+.study-skills a:hover b,
+.study-focus a:hover,
+.study-method a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.study-focus {
+  border-left: 1px solid var(--line);
+  background: #fafbf8;
+}
+.study-focus h3,
+.focus-type p:first-of-type {
+  margin-bottom: 6px;
+}
+.study-focus summary {
+  cursor: pointer;
+  margin-top: 16px;
+  color: var(--green);
+}
+.focus-type {
+  margin-top: 18px;
+  font-size: 0.91rem;
+}
+.focus-rule {
+  font-size: 0.82rem;
+  margin-top: 10px;
+}
+.row-title .practice-focus {
+  font-size: 0.78rem;
+  font-weight: 550;
+  color: #865123;
+}
+.focus-type a {
+  display: inline-block;
+  font-weight: 620;
+  color: var(--green);
+}
+.focus-type p:first-of-type {
+  margin-top: 3px;
+  font-size: 0.82rem;
+}
+.study-method {
+  margin-top: 12px;
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+.study-method a {
+  color: var(--green);
+}
+@media (max-width: 900px) {
+  .type-row.progress-row {
+    grid-template-columns: 40px 1fr auto;
+    grid-template-areas:
+      "icon name practice"
+      "progress progress progress"
+      "results results results";
+    row-gap: 10px;
+  }
+  .progress-row .row-title {
+    align-self: center;
+  }
+  .type-results {
+    gap: 8px 12px;
+  }
+  .type-retry {
+    margin-left: auto;
+    min-height: 36px;
+    margin-block: -6px;
+  }
+  .study-skills,
+  .study-focus {
+    padding: 20px;
+  }
+  .study-skills a > span:first-child {
+    gap: 4px;
+  }
+}
+@media (max-width: 760px) {
+  .type-progress,
+  .type-results {
+    font-size: 0.78rem;
+  }
+  .study-overview {
+    grid-template-columns: 1fr;
+  }
+  .study-focus {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
+@media (max-width: 520px) {
+  .skill-card .art {
+    max-width: 80px;
+  }
+  .skill-completion {
+    font-size: 0.8rem;
+  }
+  .study-skills a > span:first-child {
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+  .study-skills a svg {
+    grid-area: 1 / 2;
+  }
+  .study-skills,
+  .study-focus {
+    padding: 17px;
+  }
+}
+@media (max-width: 360px) {
+  .type-results {
+    column-gap: 8px;
+  }
+  .type-retry svg {
+    display: none;
+  }
+}
