@@ -23,6 +23,7 @@
     "@neon/auth": "^0.10.1",
     "@neondatabase/serverless": "^1.2.2",
     "@phosphor-icons/react": "^2.1.10",
+    "@vercel/analytics": "^2.0.1",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
     "next": "^16.5.3",
